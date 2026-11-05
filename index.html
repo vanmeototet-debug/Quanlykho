@@ -960,7 +960,7 @@
       }
     }
 
-    // 5. REPORTS TAB (Có thể hiện đầy đủ Biếu tặng & Hư hỏng)
+    // 5. REPORTS TAB (Hiển thị Dòng tiền tháng Âm/Dương và Trạng thái hoàn vốn từng đợt)
     function renderReports() {
       const container = document.getElementById('app-content');
       
@@ -983,56 +983,12 @@
       let totalImportBudget = 0;
       filteredImports.forEach(i => { totalImportBudget += cleanNum(i.totalCost); });
 
-      let totalWithdrawableProfit = 0;
+      // Tính tổng dòng tiền chênh lệch của tháng
+      let monthlyNetCashFlow = totalRevenue - totalImportBudget;
 
       const productIdsInMonth = new Set();
       filteredImports.forEach(i => productIdsInMonth.add(i.productId));
       filteredSales.forEach(s => productIdsInMonth.add(s.productId));
-
-      let summaryByProductName = {};
-
-      if (db.products) {
-        db.products.forEach(p => {
-          if (!productIdsInMonth.has(p.id)) return;
-
-          let nameKey = p.name.trim();
-          if (!summaryByProductName[nameKey]) {
-            summaryByProductName[nameKey] = { profit: 0, cost: 0, recovered: 0 };
-          }
-
-          let totalCostP = cleanNum(p.totalCost);
-          let totalRecoveredP = cleanNum(p.recoveredRevenue);
-          let stock = cleanNum(p.currentStock);
-
-          let batchProfit = 0;
-          if (totalCostP === 0) {
-            batchProfit = totalRecoveredP;
-          } else if (totalRecoveredP >= totalCostP) {
-            batchProfit = totalRecoveredP - totalCostP;
-          } else if (stock === 0) {
-            batchProfit = totalRecoveredP - totalCostP;
-          } else {
-            batchProfit = 0;
-          }
-
-          totalWithdrawableProfit += batchProfit;
-          summaryByProductName[nameKey].profit += batchProfit;
-          summaryByProductName[nameKey].cost += totalCostP;
-          summaryByProductName[nameKey].recovered += totalRecoveredP;
-        });
-      }
-
-      let profitDetailsText = [];
-      Object.keys(summaryByProductName).forEach(prodName => {
-        let item = summaryByProductName[prodName];
-        if (item.profit > 0) {
-          profitDetailsText.push(`🟢 <b>${prodName}</b>: +${formatMoney(item.profit)}`);
-        } else if (item.profit < 0) {
-          profitDetailsText.push(`🔴 <b>${prodName}</b>: ${formatMoney(item.profit)}`);
-        } else {
-          profitDetailsText.push(`🟡 <b>${prodName}</b>: Đang hoàn vốn (Thu ${formatMoney(item.recovered)} / Vốn ${formatMoney(item.cost)})`);
-        }
-      });
 
       let monthOptions = sortedMonths.map(m => {
         let parts = m.split('-');
@@ -1050,47 +1006,29 @@
           </select>
         </div>
 
-        <!-- THẺ TỔNG HỢP LÃI LỖ TRONG THÁNG -->
-        <div class="bg-emerald-500 text-white rounded-2xl p-4 shadow-md mb-4 space-y-2">
-          <div class="flex justify-between items-center border-b border-emerald-400/60 pb-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-emerald-100 flex items-center gap-1.5">
-              <i data-lucide="wallet" class="w-4 h-4"></i> Tổng lãi/lỗ trong tháng
+        <!-- THẺ TỔNG HỢP ÂM / DƯƠNG DÒNG TIỀN CẢ THÁNG -->
+        <div class="${monthlyNetCashFlow >= 0 ? 'bg-emerald-600' : 'bg-slate-800'} text-white rounded-2xl p-4 shadow-md mb-4 space-y-2">
+          <div class="flex justify-between items-center border-b border-white/20 pb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-white/90 flex items-center gap-1.5">
+              <i data-lucide="wallet" class="w-4 h-4"></i> Tổng âm/dương dòng tiền tháng
             </span>
             <span class="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">${selectedReportMonth}</span>
           </div>
           <div>
-            <p class="text-3xl font-black">${formatMoney(totalWithdrawableProfit)}</p>
-            <p class="text-[11px] text-emerald-100 mt-0.5">Lãi ròng thực tế sau khi bù trừ doanh thu và vốn các mặt hàng</p>
+            <p class="text-3xl font-black">${formatMoney(monthlyNetCashFlow)}</p>
+            <p class="text-[11px] text-white/80 mt-0.5">
+              ${monthlyNetCashFlow >= 0 
+                ? '🟢 Doanh thu đã vượt tiền vốn nhập hàng, tháng này đang có lãi!' 
+                : '🟡 Đang âm vốn (Tiền bán hàng chưa thu đủ để bù tiền nhập hàng)'}
+            </p>
           </div>
-          <div class="bg-white/95 text-slate-800 rounded-xl p-3 space-y-1.5 mt-2">
-            ${profitDetailsText.length > 0 ? profitDetailsText.map(t => `<p class="text-xs">${t}</p>`).join('') : '<p class="text-xs text-slate-400">Chưa có dữ liệu tháng này</p>'}
-          </div>
-        </div>
-
-        <!-- TỔNG QUAN TÀI CHÍNH -->
-        <div class="grid grid-cols-1 gap-3 mb-4">
-          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex justify-between items-center">
-            <div>
-              <p class="text-xs text-slate-400 font-medium">1. Vốn Nhập Trong Tháng</p>
-              <p class="text-xl font-extrabold text-slate-900 mt-0.5">${formatMoney(totalImportBudget)}</p>
-            </div>
-            <div class="w-10 h-10 bg-slate-100 text-slate-600 rounded-full flex items-center justify-center">
-              <i data-lucide="arrow-down-left" class="w-5 h-5"></i>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex justify-between items-center">
-            <div>
-              <p class="text-xs text-slate-400 font-medium">2. Doanh Thu Trong Tháng</p>
-              <p class="text-xl font-extrabold text-ios-blue mt-0.5">${formatMoney(totalRevenue)}</p>
-            </div>
-            <div class="w-10 h-10 bg-blue-50 text-ios-blue rounded-full flex items-center justify-center">
-              <i data-lucide="arrow-up-right" class="w-5 h-5"></i>
-            </div>
+          <div class="bg-white/95 text-slate-800 rounded-xl p-3 space-y-1 mt-2 text-xs">
+            <div class="flex justify-between"><span>Tổng vốn nhập trong tháng:</span> <b>${formatMoney(totalImportBudget)}</b></div>
+            <div class="flex justify-between"><span>Tổng doanh thu mang về:</span> <b class="text-ios-blue font-bold">${formatMoney(totalRevenue)}</b></div>
           </div>
         </div>
 
-        <!-- BÁO CÁO CHI TIẾT TỪNG ĐỢT NHẬP (CÓ BIẾU TẶNG VÀ HƯ HỎNG) -->
+        <!-- BÁO CÁO CHI TIẾT TỪNG ĐỢT NHẬP -->
         <div class="space-y-3">
           <h2 class="text-sm font-semibold text-slate-500 px-1">Chi tiết theo từng Đợt nhập</h2>
       `;
@@ -1150,19 +1088,22 @@
                   } else if (totalRecoveredP >= totalCostP) {
                     let itemProfit = totalRecoveredP - totalCostP;
                     badgeClass = 'text-emerald-700 bg-emerald-50 border-emerald-200';
-                    badgeText = '🟢 CÓ LÃI';
+                    badgeText = '🟢 ĐÃ HÒA VỐN & CÓ LÃI';
                     profitValText = `<p class="text-emerald-600 font-bold">+${formatMoney(itemProfit)}</p>`;
                   } else if (stock === 0) {
                     let itemLoss = totalCostP - totalRecoveredP;
                     badgeClass = 'text-red-700 bg-red-50 border-red-200';
-                    badgeText = '🔴 LỖ';
+                    badgeText = '🔴 LỖ HÀNG';
                     profitValText = `<p class="text-red-600 font-bold">-${formatMoney(itemLoss)}</p>`;
                   } else {
                     let percent = totalCostP > 0 ? Math.min(Math.round((totalRecoveredP / totalCostP) * 100), 100) : 0;
                     let remaining = Math.max(totalCostP - totalRecoveredP, 0);
                     badgeClass = 'text-amber-700 bg-amber-50 border-amber-200';
-                    badgeText = `🟡 Hoàn vốn ${percent}%`;
-                    profitValText = `<p class="text-slate-900 font-bold">Còn thiếu: ${formatMoney(remaining)}</p>`;
+                    badgeText = `🟡 Đang hoàn vốn (${percent}%)`;
+                    profitValText = `
+                      <p class="text-[11px] text-slate-500">Đã thu: ${formatMoney(totalRecoveredP)}</p>
+                      <p class="text-amber-600 font-extrabold text-xs mt-0.5">Cần thêm: ${formatMoney(remaining)}</p>
+                    `;
                   }
 
                   let hasExtraLoss = totalGiveawayQty > 0 || totalDamagedQty > 0;
@@ -1178,10 +1119,10 @@
                       <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1 border-t border-slate-200/50">
                         <div>
                           <p>Nhập: <b class="text-slate-800">${formatNum(original)} ${p.unit}</b> | Tồn: <b class="text-slate-800">${formatNum(stock)} ${p.unit}</b></p>
-                          <p>Vốn đợt này: <b class="text-slate-800">${formatMoney(totalCostP)}</b> | Thu: <b class="text-ios-blue font-bold">${formatMoney(totalRecoveredP)}</b></p>
+                          <p>Vốn đợt này: <b class="text-slate-800">${formatMoney(totalCostP)}</b></p>
                         </div>
                         <div class="text-right flex flex-col justify-center">
-                          <span class="text-[10px] text-slate-400 block">Lãi/Lỗ đợt này:</span>
+                          <span class="text-[10px] text-slate-400 block">Trạng thái đợt:</span>
                           ${profitValText}
                         </div>
                       </div>
