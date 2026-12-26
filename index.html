@@ -31,139 +31,204 @@
     input, select, textarea { user-select: text !important; -webkit-user-select: text !important; }
     .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
     .pt-safe { padding-top: env(safe-area-inset-top); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
 <body class="h-full font-sans antialiased text-slate-800 flex flex-col bg-ios-bg">
 
   <!-- Header -->
-  <header class="bg-white/85 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30 pt-safe">
-    <div class="px-4 py-3 flex items-center justify-between">
-      <h1 class="text-xl font-bold text-slate-900 tracking-tight" id="page-title">Sản phẩm & Tồn kho</h1>
-      <div class="flex items-center gap-1">
-        <button onclick="fixOriginalStockData()" class="p-2 text-amber-600 hover:bg-slate-100 rounded-full transition-colors" title="Khớp chuẩn Lượng nhập & Phân loại dữ liệu cũ">
-          <i data-lucide="wrench" class="w-5 h-5"></i>
+  <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30 pt-safe">
+    <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <h1 class="text-lg font-extrabold text-slate-900 tracking-tight truncate" id="page-title">Sản phẩm & Tồn kho</h1>
+        <div id="sync-status-line" class="text-[10px] font-medium text-slate-400 flex items-center gap-1">
+          <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-slate-300 inline-block"></span>
+          <span id="sync-text">Lưu cục bộ trên máy</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button onclick="recalcAndSaveManual()" class="p-2 text-amber-600 hover:bg-slate-100 rounded-full transition-colors" title="Tính chuẩn lại Tồn kho & Phân loại">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
         </button>
-        <button onclick="toggleSheetModal(true)" class="p-2 text-ios-green hover:bg-slate-100 rounded-full transition-colors relative" title="Kết nối Google Sheets">
-          <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
-          <span id="sheet-dot" class="absolute top-1.5 right-1.5 w-2 h-2 bg-slate-300 rounded-full"></span>
-        </button>
-        <button onclick="exportData()" class="p-2 text-slate-400 hover:bg-slate-100 rounded-full transition-colors" title="Xuất file JSON dự phòng">
-          <i data-lucide="download" class="w-4 h-4"></i>
+        <button onclick="toggleDataModal(true)" class="p-2 text-ios-green hover:bg-slate-100 rounded-full transition-colors relative" title="Đồng bộ Google Sheets & Sao lưu">
+          <i data-lucide="cloud" class="w-5 h-5"></i>
+          <span id="sheet-dot" class="absolute top-1.5 right-1.5 w-2 h-2 bg-slate-300 rounded-full border border-white"></span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Modal Cài đặt Google Sheets -->
-  <div id="sheet-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-xl space-y-4">
+  <!-- Modal Đồng bộ & Sao lưu dữ liệu -->
+  <div id="data-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 w-full max-w-sm shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center">
-        <h3 class="font-bold text-lg text-slate-900 flex items-center gap-2">
-          <i data-lucide="file-spreadsheet" class="w-5 h-5 text-ios-green"></i> Google Sheets Online
+        <h3 class="font-bold text-base text-slate-900 flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5 text-ios-green"></i> Đồng bộ & Sao lưu
         </h3>
-        <button onclick="toggleSheetModal(false)" class="text-slate-400 hover:text-slate-600 p-1">
+        <button onclick="toggleDataModal(false)" class="text-slate-400 hover:text-slate-600 p-1">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-      <p class="text-xs text-slate-500">
-        Dán đường link <b>Apps Script Web App URL</b> từ Google Sheet của bạn vào đây để đồng bộ tự động online.
-      </p>
-      <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Google Web App URL</label>
-        <input type="text" id="sheet-url-input" placeholder="https://script.google.com/macros/s/..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ios-green font-mono">
-      </div>
-      <div class="pt-2 space-y-2">
-        <button onclick="saveSheetUrl()" class="w-full bg-ios-green text-white font-medium py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm active:opacity-90">
-          <i data-lucide="check" class="w-4 h-4"></i> Lưu & Đồng bộ ngay
+
+      <!-- Google Sheets -->
+      <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 space-y-2.5">
+        <p class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4 text-ios-green"></i> Google Sheets Online
+        </p>
+        <input type="text" id="sheet-url-input" placeholder="https://script.google.com/macros/s/..." class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-ios-green font-mono">
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="saveSheetUrl()" class="bg-ios-green text-white font-semibold py-2 rounded-xl text-xs flex items-center justify-center gap-1 shadow-sm active:opacity-90">
+            <i data-lucide="check" class="w-3.5 h-3.5"></i> Lưu kết nối
+          </button>
+          <button onclick="manualPullSheet()" class="bg-white border border-slate-200 text-slate-700 font-semibold py-2 rounded-xl text-xs flex items-center justify-center gap-1 active:bg-slate-100">
+            <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i> Tải từ Sheet
+          </button>
+        </div>
+        <button onclick="manualPushSheet()" class="w-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Đẩy dữ liệu hiện tại lên Sheet
         </button>
-        <button onclick="toggleSheetModal(false)" class="w-full bg-slate-100 text-slate-700 font-medium py-2.5 rounded-xl text-xs">
-          Đóng
-        </button>
       </div>
+
+      <!-- Backup JSON -->
+      <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 space-y-2.5">
+        <p class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+          <i data-lucide="hard-drive" class="w-4 h-4 text-ios-blue"></i> Sao lưu dự phòng (File JSON)
+        </p>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportData()" class="bg-ios-blue text-white font-semibold py-2 rounded-xl text-xs flex items-center justify-center gap-1 shadow-sm">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Xuất file
+          </button>
+          <button onclick="document.getElementById('import-json-input').click()" class="bg-white border border-slate-200 text-slate-700 font-semibold py-2 rounded-xl text-xs flex items-center justify-center gap-1">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i> Nhập file
+          </button>
+          <input type="file" id="import-json-input" accept=".json,application/json" onchange="handleImportJson(event)" class="hidden">
+        </div>
+      </div>
+
+      <button onclick="toggleDataModal(false)" class="w-full bg-slate-100 text-slate-700 font-semibold py-2.5 rounded-xl text-xs">
+        Đóng
+      </button>
     </div>
   </div>
 
+  <!-- Modal Sửa Dữ Liệu Chung -->
+  <div id="edit-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 w-full max-w-sm shadow-xl space-y-3 max-h-[90vh] overflow-y-auto" id="edit-modal-body"></div>
+  </div>
+
+  <!-- Toast thông báo gọn -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900/90 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg pointer-events-none transition-opacity"></div>
+
   <!-- Main Content Area -->
-  <main class="flex-1 overflow-y-auto p-4 pb-24" id="app-content"></main>
+  <main class="flex-1 overflow-y-auto p-3.5 pb-24 max-w-2xl w-full mx-auto" id="app-content"></main>
 
   <!-- Bottom Navigation Bar -->
-  <nav class="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-slate-200 z-30 pb-safe">
-    <div class="flex justify-around items-center h-16 px-1">
+  <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 pb-safe">
+    <div class="flex justify-around items-center h-15 py-1.5 px-1 max-w-2xl mx-auto">
       <button onclick="switchTab('products')" id="nav-products" class="flex-1 flex flex-col items-center justify-center py-1 text-ios-blue">
         <i data-lucide="package" class="w-5 h-5"></i>
-        <span class="text-[9px] font-medium mt-1">Sản phẩm</span>
+        <span class="text-[10px] font-semibold mt-0.5">Nhập & Kho</span>
       </button>
       <button onclick="switchTab('sales')" id="nav-sales" class="flex-1 flex flex-col items-center justify-center py-1 text-slate-400">
         <i data-lucide="shopping-cart" class="w-5 h-5"></i>
-        <span class="text-[9px] font-medium mt-1">Bán hàng</span>
+        <span class="text-[10px] font-semibold mt-0.5">Bán hàng</span>
       </button>
       <button onclick="switchTab('giveaways')" id="nav-giveaways" class="flex-1 flex flex-col items-center justify-center py-1 text-slate-400">
         <i data-lucide="gift" class="w-5 h-5"></i>
-        <span class="text-[9px] font-medium mt-1">Biếu tặng</span>
+        <span class="text-[10px] font-semibold mt-0.5">Biếu tặng</span>
       </button>
       <button onclick="switchTab('damaged')" id="nav-damaged" class="flex-1 flex flex-col items-center justify-center py-1 text-slate-400">
         <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-        <span class="text-[9px] font-medium mt-1">Hư hỏng</span>
+        <span class="text-[10px] font-semibold mt-0.5">Hư hỏng</span>
       </button>
       <button onclick="switchTab('reports')" id="nav-reports" class="flex-1 flex flex-col items-center justify-center py-1 text-slate-400">
         <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
-        <span class="text-[9px] font-medium mt-1">Báo cáo</span>
+        <span class="text-[10px] font-semibold mt-0.5">Báo cáo</span>
       </button>
     </div>
   </nav>
 
   <script>
+    // ===================== STATE & CONFIG =====================
     let db = { products: [], imports: [], sales: [], giveaways: [], damaged: [] };
     let googleSheetUrl = '';
+    let currentTab = 'products';
+
+    // UI States
     let openDailySalesMap = {};
     let openDailyImportsMap = {};
-    let selectedReportMonth = '';
-    let selectedProductCategoryFilter = 'all';
+    let openBatchDetailMap = {};
+    let showAddProductForm = false;
     let manualCategoryTouched = false;
-    let currentTab = 'products';
+
+    // Filters
+    let productFilterCat = 'all';
+    let productHideEmpty = false;
+    let productSearch = '';
+
+    let reportMode = 'batches'; // 'batches' (Lãi thực từng đợt) | 'monthly' (Dòng tiền theo tháng)
+    let selectedReportMonth = 'ALL';
+    let reportFilterCat = 'all';
+    let reportFilterStatus = 'all'; // 'all' | 'active' | 'done'
+    let reportSearch = '';
 
     const CATEGORIES = {
       nong_san: {
         key: 'nong_san',
         label: 'Nông sản',
         emoji: '🌾',
-        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
-        headerClass: 'bg-amber-50/90 text-amber-900 border-amber-200'
+        badge: 'bg-amber-50 text-amber-700 border-amber-200',
+        header: 'bg-amber-50 text-amber-900 border-amber-200',
+        activeBtn: 'bg-amber-500 text-white border-amber-500'
       },
       rau_cu: {
         key: 'rau_cu',
         label: 'Rau củ',
         emoji: '🥬',
-        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        headerClass: 'bg-emerald-50/90 text-emerald-900 border-emerald-200'
+        badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        header: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+        activeBtn: 'bg-emerald-600 text-white border-emerald-600'
       }
     };
     const CATEGORY_ORDER = ['nong_san', 'rau_cu'];
 
+    // ===================== HELPERS =====================
     function safeIcons() {
       try { if (window.lucide && lucide.createIcons) lucide.createIcons(); } catch (e) {}
     }
-    function safeStr(val) {
-      return val === null || val === undefined ? '' : String(val);
-    }
-    function cleanNum(num) {
-      return Math.round((parseFloat(num) || 0) * 10000) / 10000;
-    }
+    function safeStr(v) { return v === null || v === undefined ? '' : String(v); }
+    function cleanNum(num) { return Math.round((parseFloat(num) || 0) * 10000) / 10000; }
     function escapeHtml(str) {
-      return safeStr(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+      return safeStr(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
-    function encodeParam(str) {
-      return encodeURIComponent(safeStr(str)).replace(/'/g, '%27');
-    }
-    function normalizeDateStr(val) {
-      const s = safeStr(val).trim();
-      if (!s) return '';
+    function normalizeDateStr(v) {
+      const s = safeStr(v).trim();
       return s.includes('T') ? s.split('T')[0] : s;
+    }
+    function formatMoney(num) {
+      return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Math.round(cleanNum(num)));
+    }
+    function formatMoneyShort(num) {
+      const n = Math.round(cleanNum(num));
+      return new Intl.NumberFormat('vi-VN').format(n) + 'đ';
+    }
+    function formatNum(num) {
+      return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(cleanNum(num));
+    }
+    function getTodayString() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function formatDateShort(dateStr) {
+      const c = normalizeDateStr(dateStr);
+      if (!c) return '';
+      const p = c.split('-');
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : c;
+    }
+    function formatDateDisplay(dateStr) {
+      const s = formatDateShort(dateStr);
+      return s ? `Ngày ${s}` : 'Chưa rõ ngày';
     }
     function inferCategoryFromName(name) {
       return safeStr(name).toLowerCase().includes('khoai') ? 'nong_san' : 'rau_cu';
@@ -175,14 +240,14 @@
     }
     function getImportCategory(imp) {
       if (!imp) return 'rau_cu';
-      const prod = (db.products || []).find(p => p && p.id === imp.productId);
+      const prod = db.products.find(p => p && p.id === imp.productId);
       if (prod) return getProductCategory(prod);
       if (imp.category === 'nong_san' || imp.category === 'rau_cu') return imp.category;
       return inferCategoryFromName(imp.productName);
     }
-    function renderCategoryBadge(catKey) {
+    function renderCatBadge(catKey) {
       const c = CATEGORIES[catKey] || CATEGORIES.rau_cu;
-      return `<span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${c.badgeClass}">${c.emoji} ${c.label}</span>`;
+      return `<span class="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${c.badge}">${c.emoji} ${c.label}</span>`;
     }
     function getGiveawayValue(g) {
       if (!g) return 0;
@@ -192,163 +257,616 @@
     function hasExplicitGiveawayValue(g) {
       return g && g.giftValue !== undefined && g.giftValue !== null && g.giftValue !== '';
     }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.innerText = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function updateSyncIndicator(state, text) {
+      const dot = document.getElementById('sync-dot');
+      const txt = document.getElementById('sync-text');
+      const sheetDot = document.getElementById('sheet-dot');
+      if (!dot || !txt) return;
+      if (state === 'ok') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block';
+        if (sheetDot) sheetDot.className = 'absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full border border-white';
+      } else if (state === 'syncing') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse inline-block';
+        if (sheetDot) sheetDot.className = 'absolute top-1.5 right-1.5 w-2 h-2 bg-amber-400 rounded-full border border-white';
+      } else if (state === 'error') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-red-500 inline-block';
+        if (sheetDot) sheetDot.className = 'absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-white';
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-300 inline-block';
+        if (sheetDot) sheetDot.className = 'absolute top-1.5 right-1.5 w-2 h-2 bg-slate-300 rounded-full border border-white';
+      }
+      txt.innerText = text;
+    }
+
+    // ===================== CORE DATA ENGINE =====================
+    function ensureDBShape() {
+      if (!db || typeof db !== 'object') db = {};
+      ['products', 'imports', 'sales', 'giveaways', 'damaged'].forEach(k => {
+        if (!Array.isArray(db[k])) db[k] = [];
+        db[k] = db[k].filter(item => item && typeof item === 'object');
+      });
+    }
+
+    // Tính chuẩn lại toàn bộ tồn kho, doanh thu, giá vốn, lãi từng giao dịch từ dữ liệu gốc
+    function recalculateAll() {
+      ensureDBShape();
+      const prodMap = {};
+      db.products.forEach(p => {
+        p.category = (p.category === 'nong_san' || p.category === 'rau_cu') ? p.category : inferCategoryFromName(p.name);
+        p.date = normalizeDateStr(p.date) || getTodayString();
+        const imp = db.imports.find(i => i.productId === p.id);
+        if (imp) {
+          if (cleanNum(imp.qty) > 0 && !p.originalStock) p.originalStock = cleanNum(imp.qty);
+          else if (cleanNum(p.originalStock) > 0) imp.qty = cleanNum(p.originalStock);
+          imp.category = p.category;
+          imp.productName = p.name;
+          imp.batchName = p.batchName;
+          imp.unit = p.unit;
+          imp.date = p.date;
+          imp.totalCost = cleanNum(p.totalCost);
+        } else {
+          if (!p.originalStock) p.originalStock = cleanNum(p.currentStock);
+          db.imports.push({
+            id: 'IMP_' + p.id,
+            date: p.date,
+            productId: p.id,
+            productName: p.name,
+            category: p.category,
+            batchName: p.batchName || 'Đợt 1',
+            unit: p.unit || '',
+            qty: cleanNum(p.originalStock),
+            totalCost: cleanNum(p.totalCost)
+          });
+        }
+        p.originalStock = cleanNum(p.originalStock);
+        p.totalCost = cleanNum(p.totalCost);
+        prodMap[p.id] = p;
+      });
+
+      // Gom tổng theo productId
+      const agg = {};
+      db.products.forEach(p => {
+        agg[p.id] = { soldQty: 0, salesRev: 0, giveQty: 0, giveVal: 0, dmgQty: 0 };
+      });
+
+      db.sales.forEach(s => {
+        const p = prodMap[s.productId];
+        if (!p) return;
+        s.date = normalizeDateStr(s.date) || getTodayString();
+        s.qty = cleanNum(s.qty);
+        s.totalRevenue = cleanNum(s.totalRevenue);
+        const unitCost = p.originalStock > 0 ? p.totalCost / p.originalStock : 0;
+        s.totalCost = cleanNum(s.qty * unitCost);
+        s.profit = cleanNum(s.totalRevenue - s.totalCost);
+        s.actualUnitPrice = s.qty > 0 ? cleanNum(s.totalRevenue / s.qty) : 0;
+        s.marginPercent = s.totalRevenue > 0 ? ((s.profit / s.totalRevenue) * 100).toFixed(1) : '0.0';
+        agg[p.id].soldQty = cleanNum(agg[p.id].soldQty + s.qty);
+        agg[p.id].salesRev = cleanNum(agg[p.id].salesRev + s.totalRevenue);
+      });
+
+      db.giveaways.forEach(g => {
+        const p = prodMap[g.productId];
+        if (!p) return;
+        g.date = normalizeDateStr(g.date) || getTodayString();
+        g.qty = cleanNum(g.qty);
+        const unitCost = p.originalStock > 0 ? p.totalCost / p.originalStock : 0;
+        g.costValue = cleanNum(g.qty * unitCost);
+        agg[p.id].giveQty = cleanNum(agg[p.id].giveQty + g.qty);
+        agg[p.id].giveVal = cleanNum(agg[p.id].giveVal + getGiveawayValue(g));
+      });
+
+      db.damaged.forEach(d => {
+        const p = prodMap[d.productId];
+        if (!p) return;
+        d.date = normalizeDateStr(d.date) || getTodayString();
+        d.qty = cleanNum(d.qty);
+        const unitCost = p.originalStock > 0 ? p.totalCost / p.originalStock : 0;
+        d.costValue = cleanNum(d.qty * unitCost);
+        agg[p.id].dmgQty = cleanNum(agg[p.id].dmgQty + d.qty);
+      });
+
+      db.products.forEach(p => {
+        const a = agg[p.id];
+        p.currentStock = cleanNum(p.originalStock - a.soldQty - a.giveQty - a.dmgQty);
+        p.recoveredRevenue = cleanNum(a.salesRev);
+      });
+    }
+
+    // Lấy toàn bộ chỉ số của 1 đợt nhập
+    function getBatchMetrics(p) {
+      const sales = db.sales.filter(s => s.productId === p.id);
+      const giveaways = db.giveaways.filter(g => g.productId === p.id);
+      const damaged = db.damaged.filter(d => d.productId === p.id);
+
+      const importQty = cleanNum(p.originalStock);
+      const importCost = cleanNum(p.totalCost);
+      const soldQty = cleanNum(sales.reduce((acc, s) => acc + cleanNum(s.qty), 0));
+      const salesRev = cleanNum(sales.reduce((acc, s) => acc + cleanNum(s.totalRevenue), 0));
+      const giveQty = cleanNum(giveaways.reduce((acc, g) => acc + cleanNum(g.qty), 0));
+      const giveVal = cleanNum(giveaways.reduce((acc, g) => acc + getGiveawayValue(g), 0));
+      const giveCost = cleanNum(giveaways.reduce((acc, g) => acc + cleanNum(g.costValue), 0));
+      const dmgQty = cleanNum(damaged.reduce((acc, d) => acc + cleanNum(d.qty), 0));
+      const dmgCost = cleanNum(damaged.reduce((acc, d) => acc + cleanNum(d.costValue), 0));
+      const stock = cleanNum(importQty - soldQty - giveQty - dmgQty);
+
+      const totalReturn = cleanNum(salesRev + giveVal);
+      const netProfit = cleanNum(totalReturn - importCost);
+      const avgImportPrice = importQty > 0 ? importCost / importQty : 0;
+      const avgSalePrice = soldQty > 0 ? salesRev / soldQty : 0;
+      const roiPercent = importCost > 0 ? (netProfit / importCost) * 100 : 0;
+      const recoverPercent = importCost > 0 ? Math.min(Math.round((totalReturn / importCost) * 100), 100) : (totalReturn > 0 ? 100 : 0);
+
+      let status = 'active'; // 'profit' | 'loss' | 'recovering'
+      if (totalReturn >= importCost && (importCost > 0 || totalReturn > 0)) status = 'profit';
+      else if (stock <= 0) status = 'loss';
+      else status = 'recovering';
+
+      return {
+        importQty, importCost, soldQty, salesRev, giveQty, giveVal, giveCost, dmgQty, dmgCost, stock,
+        totalReturn, netProfit, avgImportPrice, avgSalePrice, roiPercent, recoverPercent, status,
+        sales, giveaways, damaged
+      };
+    }
+
     function buildGroupedProductOptions(products) {
       if (!products || products.length === 0) return '<option value="" disabled>-- Hết hàng trong kho --</option>';
       return CATEGORY_ORDER.map(catKey => {
-        const items = products.filter(p => p && getProductCategory(p) === catKey);
+        const items = products.filter(p => getProductCategory(p) === catKey);
         if (items.length === 0) return '';
         const cat = CATEGORIES[catKey];
         const opts = items.map(p =>
-          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.batchName || 'Đợt 1')}) - Tồn: ${formatNum(p.currentStock)} ${escapeHtml(p.unit)}</option>`
+          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.batchName || 'Đợt 1')}) — Tồn: ${formatNum(p.currentStock)} ${escapeHtml(p.unit)}</option>`
         ).join('');
         return `<optgroup label="${cat.emoji} ${cat.label}">${opts}</optgroup>`;
       }).join('');
     }
-    function ensureDBShape() {
-      if (!db || typeof db !== 'object') db = {};
-      if (!Array.isArray(db.products)) db.products = [];
-      if (!Array.isArray(db.imports)) db.imports = [];
-      if (!Array.isArray(db.sales)) db.sales = [];
-      if (!Array.isArray(db.giveaways)) db.giveaways = [];
-      if (!Array.isArray(db.damaged)) db.damaged = [];
-    }
 
+    // ===================== STORAGE & GOOGLE SHEETS =====================
     function loadDB() {
       const stored = localStorage.getItem('app_inventory_db');
       if (stored) {
         try {
           db = JSON.parse(stored);
-          ensureDBShape();
-          if (autoFixOriginalStock()) localStorage.setItem('app_inventory_db', JSON.stringify(db));
+          recalculateAll();
+          localStorage.setItem('app_inventory_db', JSON.stringify(db));
         } catch (e) { console.error(e); ensureDBShape(); }
       }
+      if (db.products.length === 0) showAddProductForm = true;
+
       googleSheetUrl = localStorage.getItem('app_google_sheet_url') || '';
       if (googleSheetUrl) {
         const inputEl = document.getElementById('sheet-url-input');
-        const dotEl = document.getElementById('sheet-dot');
         if (inputEl) inputEl.value = googleSheetUrl;
-        if (dotEl) dotEl.className = 'absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full';
-        fetchFromGoogleSheet();
+        updateSyncIndicator('syncing', 'Đang tải từ Google Sheets...');
+        fetchFromGoogleSheet(false);
+      } else {
+        updateSyncIndicator('local', 'Lưu cục bộ trên máy');
       }
     }
 
-    function autoFixOriginalStock() {
-      ensureDBShape();
-      let changed = false;
-      db.products.forEach(p => {
-        if (!p) return;
-        const imp = db.imports.find(i => i && i.productId === p.id);
-        if (imp && cleanNum(imp.qty) > 0) {
-          const cleanQty = cleanNum(imp.qty);
-          if (cleanNum(p.originalStock) !== cleanQty) { p.originalStock = cleanQty; changed = true; }
-        } else if (!p.originalStock) {
-          p.originalStock = cleanNum(p.currentStock);
-          changed = true;
-        }
-        if (p.category !== 'nong_san' && p.category !== 'rau_cu') {
-          p.category = inferCategoryFromName(p.name);
-          changed = true;
-        }
-      });
-      db.imports.forEach(imp => {
-        if (!imp) return;
-        const prod = db.products.find(p => p && p.id === imp.productId);
-        const cat = prod ? getProductCategory(prod) : inferCategoryFromName(imp.productName);
-        if (imp.category !== cat) { imp.category = cat; changed = true; }
-      });
-      return changed;
-    }
-
-    function fixOriginalStockData() {
-      autoFixOriginalStock();
-      saveDB();
-      switchTab(currentTab);
-      alert("Đã khớp nối chuẩn Lượng nhập ban đầu và phân loại Nông sản / Rau củ cho toàn bộ dữ liệu!");
-    }
-
-    function saveDB() {
+    function saveDB(msg) {
+      recalculateAll();
       localStorage.setItem('app_inventory_db', JSON.stringify(db));
-      syncToGoogleSheet();
+      if (googleSheetUrl) {
+        syncToGoogleSheet();
+      } else {
+        updateSyncIndicator('local', 'Đã lưu trên máy');
+      }
+      if (msg) showToast(msg);
+    }
+
+    function recalcAndSaveManual() {
+      saveDB('Đã tính chuẩn lại toàn bộ tồn kho & lãi/lỗ!');
+      switchTab(currentTab);
     }
 
     function syncToGoogleSheet() {
       if (!googleSheetUrl) return;
+      updateSyncIndicator('syncing', 'Đang đồng bộ lên Sheet...');
+      let iframe = document.getElementById('hidden-sync-iframe');
+      if (!iframe) {
+        iframe = document.createElement('iframe');
+        iframe.id = 'hidden-sync-iframe';
+        iframe.name = 'hidden-iframe';
+        iframe.style.display = 'none';
+        iframe.onload = function() {
+          if (iframe.dataset.submitted === '1') {
+            iframe.dataset.submitted = '0';
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            updateSyncIndicator('ok', `Đã đồng bộ Sheet lúc ${hh}:${mm}`);
+          }
+        };
+        document.body.appendChild(iframe);
+      }
       let form = document.getElementById('hidden-sync-form');
       if (!form) {
         form = document.createElement('form');
         form.id = 'hidden-sync-form';
         form.method = 'POST';
-        form.action = googleSheetUrl;
         form.target = 'hidden-iframe';
         form.style.display = 'none';
-        let input = document.createElement('input');
+        const input = document.createElement('input');
         input.type = 'hidden';
         input.name = 'payload';
         input.id = 'hidden-sync-payload';
         form.appendChild(input);
-        let iframe = document.createElement('iframe');
-        iframe.name = 'hidden-iframe';
-        iframe.style.display = 'none';
-        document.body.appendChild(iframe);
         document.body.appendChild(form);
       }
+      form.action = googleSheetUrl;
       document.getElementById('hidden-sync-payload').value = JSON.stringify(db);
+      iframe.dataset.submitted = '1';
       form.submit();
     }
 
-    function fetchFromGoogleSheet() {
+    function fetchFromGoogleSheet(showAlert) {
       if (!googleSheetUrl) return;
       const scriptId = 'jsonp-script';
-      let oldScript = document.getElementById(scriptId);
+      const oldScript = document.getElementById(scriptId);
       if (oldScript) oldScript.remove();
+
+      let responded = false;
+      const timeoutId = setTimeout(() => {
+        if (!responded) {
+          updateSyncIndicator('error', 'Không kết nối được Google Sheets');
+          if (showAlert) alert('Không tải được dữ liệu từ Google Sheets. Kiểm tra lại đường link Web App URL hoặc mạng!');
+        }
+      }, 10000);
+
       window.handleSheetData = function(data) {
-        if (data && data.products) {
+        responded = true;
+        clearTimeout(timeoutId);
+        if (data && Array.isArray(data.products)) {
           db = data;
-          ensureDBShape();
-          autoFixOriginalStock();
+          recalculateAll();
           localStorage.setItem('app_inventory_db', JSON.stringify(db));
+          if (db.products.length > 0) showAddProductForm = false;
+          const now = new Date();
+          updateSyncIndicator('ok', `Đã đồng bộ Sheet lúc ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
           switchTab(currentTab);
+          if (showAlert) showToast('Đã tải dữ liệu mới nhất từ Google Sheets!');
+        } else {
+          updateSyncIndicator('error', 'Dữ liệu Sheet chưa hợp lệ');
         }
       };
+
       const script = document.createElement('script');
       script.id = scriptId;
       script.src = googleSheetUrl + (googleSheetUrl.includes('?') ? '&' : '?') + 'callback=handleSheetData&t=' + Date.now();
+      script.onerror = function() {
+        responded = true;
+        clearTimeout(timeoutId);
+        updateSyncIndicator('error', 'Lỗi tải Google Sheets');
+      };
       document.body.appendChild(script);
+    }
+
+    function toggleDataModal(show) {
+      const m = document.getElementById('data-modal');
+      if (show) {
+        const inputEl = document.getElementById('sheet-url-input');
+        if (inputEl) inputEl.value = googleSheetUrl;
+        m.classList.remove('hidden');
+      } else {
+        m.classList.add('hidden');
+      }
+      safeIcons();
     }
 
     function saveSheetUrl() {
       const url = document.getElementById('sheet-url-input').value.trim();
-      if (!url) { alert("Vui lòng nhập đường link Web App URL!"); return; }
       googleSheetUrl = url;
       localStorage.setItem('app_google_sheet_url', googleSheetUrl);
-      document.getElementById('sheet-dot').className = 'absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full';
-      fetchFromGoogleSheet();
-      alert("Đã kết nối thành công với Google Sheets!");
-      toggleSheetModal(false);
+      if (!url) {
+        updateSyncIndicator('local', 'Đã ngắt Google Sheets (lưu máy)');
+        showToast('Đã ngắt kết nối Google Sheets');
+        toggleDataModal(false);
+        return;
+      }
+      updateSyncIndicator('syncing', 'Đang kết nối Google Sheets...');
+      fetchFromGoogleSheet(true);
+      toggleDataModal(false);
     }
 
-    function formatMoney(num) {
-      return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(cleanNum(num));
+    function manualPullSheet() {
+      if (!googleSheetUrl) { alert('Chưa có đường link Google Web App URL!'); return; }
+      updateSyncIndicator('syncing', 'Đang tải từ Sheet...');
+      fetchFromGoogleSheet(true);
+      toggleDataModal(false);
     }
-    function formatNum(num) {
-      return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(cleanNum(num));
+
+    function manualPushSheet() {
+      if (!googleSheetUrl) { alert('Chưa có đường link Google Web App URL!'); return; }
+      recalculateAll();
+      localStorage.setItem('app_inventory_db', JSON.stringify(db));
+      syncToGoogleSheet();
+      showToast('Đã gửi lệnh đồng bộ lên Google Sheets!');
+      toggleDataModal(false);
     }
-    function getTodayString() {
-      const today = new Date();
-      return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    function exportData() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(db, null, 2));
+      const a = document.createElement('a');
+      a.setAttribute("href", dataStr);
+      a.setAttribute("download", `quanlykho_backup_${getTodayString()}.json`);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('Đã tải xuống file sao lưu JSON');
     }
-    function formatDateDisplay(dateStr) {
-      const clean = normalizeDateStr(dateStr);
-      if (!clean) return '';
-      const parts = clean.split('-');
-      return parts.length === 3 ? `Ngày ${parts[2]}/${parts[1]}/${parts[0]}` : clean;
+
+    function handleImportJson(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed || !Array.isArray(parsed.products)) {
+            alert('File JSON không đúng định dạng dữ liệu của ứng dụng!');
+            return;
+          }
+          const summary = `File gồm: ${parsed.products.length} đợt nhập, ${(parsed.sales || []).length} đơn bán, ${(parsed.giveaways || []).length} lượt biếu, ${(parsed.damaged || []).length} lượt hỏng.\n\nKhôi phục sẽ thay thế dữ liệu hiện tại. Bạn có chắc chắn?`;
+          if (!confirm(summary)) return;
+          db = parsed;
+          saveDB('Đã khôi phục dữ liệu từ file JSON!');
+          toggleDataModal(false);
+          switchTab(currentTab);
+        } catch (err) {
+          alert('Không đọc được file JSON: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
     }
-    function toggleSheetModal(show) {
-      const modal = document.getElementById('sheet-modal');
-      if (show) modal.classList.remove('hidden'); else modal.classList.add('hidden');
+
+    // ===================== MODAL EDIT HELPERS =====================
+    function openEditModal(htmlContent) {
+      const body = document.getElementById('edit-modal-body');
+      const modal = document.getElementById('edit-modal');
+      body.innerHTML = htmlContent;
+      modal.classList.remove('hidden');
       safeIcons();
     }
+    function closeEditModal() {
+      document.getElementById('edit-modal').classList.add('hidden');
+    }
 
+    function openEditBatchModal(productId) {
+      const p = db.products.find(x => x.id === productId);
+      if (!p) return;
+      const cat = getProductCategory(p);
+      openEditModal(`
+        <div class="flex justify-between items-center">
+          <h3 class="font-bold text-base text-slate-900">Sửa đợt nhập hàng</h3>
+          <button onclick="closeEditModal()" class="text-slate-400 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <form onsubmit="saveEditBatch(event, '${escapeHtml(p.id)}')" class="space-y-3 text-xs">
+          <div class="grid grid-cols-3 gap-2">
+            <div class="col-span-2">
+              <label class="block text-slate-500 mb-1">Tên sản phẩm</label>
+              <input type="text" id="eb-name" value="${escapeHtml(p.name)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Danh mục</label>
+              <select id="eb-cat" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-sm">
+                <option value="nong_san" ${cat === 'nong_san' ? 'selected' : ''}>🌾 Nông sản</option>
+                <option value="rau_cu" ${cat === 'rau_cu' ? 'selected' : ''}>🥬 Rau củ</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-slate-500 mb-1">Tên đợt</label>
+              <input type="text" id="eb-batch" value="${escapeHtml(p.batchName || 'Đợt 1')}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Đơn vị</label>
+              <input type="text" id="eb-unit" value="${escapeHtml(p.unit)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Ngày nhập</label>
+              <input type="date" id="eb-date" value="${normalizeDateStr(p.date)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-sm">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-500 mb-1">Số lượng nhập</label>
+              <input type="number" step="any" id="eb-qty" value="${cleanNum(p.originalStock)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Tổng vốn nhập (VND)</label>
+              <input type="number" min="0" id="eb-cost" value="${Math.round(cleanNum(p.totalCost))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">Hệ thống sẽ tự động tính lại tồn kho và giá vốn của các đơn bán thuộc đợt này.</p>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="closeEditModal()" class="bg-slate-100 text-slate-700 font-semibold py-2.5 rounded-xl">Hủy</button>
+            <button type="submit" class="bg-ios-blue text-white font-semibold py-2.5 rounded-xl shadow-sm">Lưu thay đổi</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveEditBatch(e, productId) {
+      e.preventDefault();
+      const p = db.products.find(x => x.id === productId);
+      if (!p) return;
+      const newQty = cleanNum(document.getElementById('eb-qty').value);
+      if (newQty <= 0) { alert('Số lượng nhập phải lớn hơn 0!'); return; }
+      p.name = document.getElementById('eb-name').value.trim();
+      p.category = document.getElementById('eb-cat').value;
+      p.batchName = document.getElementById('eb-batch').value.trim() || 'Đợt 1';
+      p.unit = document.getElementById('eb-unit').value.trim();
+      p.date = document.getElementById('eb-date').value;
+      p.originalStock = newQty;
+      p.totalCost = cleanNum(document.getElementById('eb-cost').value);
+      closeEditModal();
+      saveDB('Đã cập nhật đợt nhập hàng!');
+      switchTab(currentTab);
+    }
+
+    function openEditSaleModal(saleId) {
+      const s = db.sales.find(x => x.id === saleId);
+      if (!s) return;
+      const p = db.products.find(x => x.id === s.productId);
+      openEditModal(`
+        <div class="flex justify-between items-center">
+          <h3 class="font-bold text-base text-slate-900">Sửa đơn bán hàng</h3>
+          <button onclick="closeEditModal()" class="text-slate-400 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-xs font-semibold text-slate-600">${escapeHtml(p ? p.name : 'Sản phẩm')} (${escapeHtml(p ? p.batchName : '')})</p>
+        <form onsubmit="saveEditSale(event, '${escapeHtml(s.id)}')" class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-500 mb-1">Ngày bán</label>
+              <input type="date" id="es-date" value="${normalizeDateStr(s.date)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Số lượng bán (${escapeHtml(p ? p.unit : '')})</label>
+              <input type="number" step="any" id="es-qty" value="${cleanNum(s.qty)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+          </div>
+          <div>
+            <label class="block text-slate-500 mb-1">Tổng tiền khách trả (VND)</label>
+            <input type="number" min="0" id="es-rev" value="${Math.round(cleanNum(s.totalRevenue))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="closeEditModal()" class="bg-slate-100 text-slate-700 font-semibold py-2.5 rounded-xl">Hủy</button>
+            <button type="submit" class="bg-ios-green text-white font-semibold py-2.5 rounded-xl shadow-sm">Lưu thay đổi</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveEditSale(e, saleId) {
+      e.preventDefault();
+      const s = db.sales.find(x => x.id === saleId);
+      if (!s) return;
+      const qty = cleanNum(document.getElementById('es-qty').value);
+      if (qty <= 0) { alert('Số lượng bán phải lớn hơn 0!'); return; }
+      s.date = document.getElementById('es-date').value;
+      s.qty = qty;
+      s.totalRevenue = cleanNum(document.getElementById('es-rev').value);
+      closeEditModal();
+      saveDB('Đã cập nhật đơn bán!');
+      switchTab(currentTab);
+    }
+
+    function openEditGiveawayModal(id) {
+      const g = db.giveaways.find(x => x.id === id);
+      if (!g) return;
+      const p = db.products.find(x => x.id === g.productId);
+      const val = hasExplicitGiveawayValue(g) ? Math.round(cleanNum(g.giftValue)) : '';
+      openEditModal(`
+        <div class="flex justify-between items-center">
+          <h3 class="font-bold text-base text-slate-900">Sửa lượt biếu tặng</h3>
+          <button onclick="closeEditModal()" class="text-slate-400 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-xs font-semibold text-slate-600">${escapeHtml(p ? p.name : 'Sản phẩm')} (${escapeHtml(p ? p.batchName : '')})</p>
+        <form onsubmit="saveEditGiveaway(event, '${escapeHtml(g.id)}')" class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-500 mb-1">Ngày biếu</label>
+              <input type="date" id="eg-date" value="${normalizeDateStr(g.date)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Số lượng (${escapeHtml(p ? p.unit : '')})</label>
+              <input type="number" step="any" id="eg-qty" value="${cleanNum(g.qty)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+          </div>
+          <div>
+            <label class="block text-slate-500 mb-1">Giá tiền mặt hàng biếu tặng (VND)</label>
+            <input type="number" min="0" id="eg-val" value="${val}" placeholder="Nhập giá trị (VND)" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            <span class="text-[10px] text-slate-400 mt-1 block">Gợi ý giá vốn lô này: ${formatMoney(g.costValue)}</span>
+          </div>
+          <div>
+            <label class="block text-slate-500 mb-1">Ghi chú</label>
+            <input type="text" id="eg-note" value="${escapeHtml(g.note || '')}" placeholder="Biếu ai / Địa điểm..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="closeEditModal()" class="bg-slate-100 text-slate-700 font-semibold py-2.5 rounded-xl">Hủy</button>
+            <button type="submit" class="bg-ios-pink text-white font-semibold py-2.5 rounded-xl shadow-sm">Lưu thay đổi</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveEditGiveaway(e, id) {
+      e.preventDefault();
+      const g = db.giveaways.find(x => x.id === id);
+      if (!g) return;
+      const qty = cleanNum(document.getElementById('eg-qty').value);
+      if (qty <= 0) { alert('Số lượng phải lớn hơn 0!'); return; }
+      g.date = document.getElementById('eg-date').value;
+      g.qty = qty;
+      g.giftValue = cleanNum(document.getElementById('eg-val').value);
+      g.note = document.getElementById('eg-note').value.trim();
+      closeEditModal();
+      saveDB('Đã cập nhật lượt biếu tặng!');
+      switchTab(currentTab);
+    }
+
+    function openEditDamagedModal(id) {
+      const d = db.damaged.find(x => x.id === id);
+      if (!d) return;
+      const p = db.products.find(x => x.id === d.productId);
+      openEditModal(`
+        <div class="flex justify-between items-center">
+          <h3 class="font-bold text-base text-slate-900">Sửa ghi nhận hư hỏng</h3>
+          <button onclick="closeEditModal()" class="text-slate-400 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-xs font-semibold text-slate-600">${escapeHtml(p ? p.name : 'Sản phẩm')} (${escapeHtml(p ? p.batchName : '')})</p>
+        <form onsubmit="saveEditDamaged(event, '${escapeHtml(d.id)}')" class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-500 mb-1">Ngày hỏng</label>
+              <input type="date" id="ed-date" value="${normalizeDateStr(d.date)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Số lượng hỏng (${escapeHtml(p ? p.unit : '')})</label>
+              <input type="number" step="any" id="ed-qty" value="${cleanNum(d.qty)}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            </div>
+          </div>
+          <div>
+            <label class="block text-slate-500 mb-1">Nguyên nhân / Ghi chú</label>
+            <input type="text" id="ed-note" value="${escapeHtml(d.note || '')}" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="closeEditModal()" class="bg-slate-100 text-slate-700 font-semibold py-2.5 rounded-xl">Hủy</button>
+            <button type="submit" class="bg-ios-orange text-white font-semibold py-2.5 rounded-xl shadow-sm">Lưu thay đổi</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveEditDamaged(e, id) {
+      e.preventDefault();
+      const d = db.damaged.find(x => x.id === id);
+      if (!d) return;
+      const qty = cleanNum(document.getElementById('ed-qty').value);
+      if (qty <= 0) { alert('Số lượng phải lớn hơn 0!'); return; }
+      d.date = document.getElementById('ed-date').value;
+      d.qty = qty;
+      d.note = document.getElementById('ed-note').value.trim();
+      closeEditModal();
+      saveDB('Đã cập nhật ghi nhận hư hỏng!');
+      switchTab(currentTab);
+    }
+
+    // ===================== NAVIGATION =====================
     function switchTab(tab) {
       currentTab = tab;
       ['products', 'sales', 'giveaways', 'damaged', 'reports'].forEach(t => {
@@ -357,287 +875,440 @@
       });
       const titleEl = document.getElementById('page-title');
       try {
-        if (tab === 'products') { if (titleEl) titleEl.innerText = 'Sản phẩm & Tồn kho'; renderProducts(); }
-        else if (tab === 'sales') { if (titleEl) titleEl.innerText = 'Nhật ký Bán hàng'; renderSales(); }
-        else if (tab === 'giveaways') { if (titleEl) titleEl.innerText = 'Quản lý Biếu tặng'; renderGiveaways(); }
-        else if (tab === 'damaged') { if (titleEl) titleEl.innerText = 'Quản lý Hư hỏng'; renderDamaged(); }
-        else if (tab === 'reports') { if (titleEl) titleEl.innerText = 'Báo cáo & Phân tích'; renderReports(); }
+        if (tab === 'products') { titleEl.innerText = 'Nhập hàng & Kho'; renderProducts(); }
+        else if (tab === 'sales') { titleEl.innerText = 'Nhật ký Bán hàng'; renderSales(); }
+        else if (tab === 'giveaways') { titleEl.innerText = 'Quản lý Biếu tặng'; renderGiveaways(); }
+        else if (tab === 'damaged') { titleEl.innerText = 'Quản lý Hư hỏng'; renderDamaged(); }
+        else if (tab === 'reports') { titleEl.innerText = 'Báo cáo & Lãi lỗ'; renderReports(); }
       } catch (err) {
         console.error(err);
-        const container = document.getElementById('app-content');
-        if (container) {
-          container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-2xl p-4 text-xs"><b>Lỗi hiển thị tab:</b> ${escapeHtml(err.message)}</div>`;
-        }
+        document.getElementById('app-content').innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-2xl p-4 text-xs"><b>Lỗi hiển thị:</b> ${escapeHtml(err.message)}</div>`;
       }
       safeIcons();
     }
 
-    // 1. PRODUCTS TAB
-    function toggleDailyImportsGroup(dateKey) {
-      openDailyImportsMap[dateKey] = !openDailyImportsMap[dateKey];
+    // ===================== REUSABLE BATCH CARD =====================
+    function toggleBatchDetail(productId) {
+      openBatchDetailMap[productId] = !openBatchDetailMap[productId];
+      if (currentTab === 'products') renderProducts();
+      else if (currentTab === 'reports') renderReports();
+      safeIcons();
+    }
+
+    function renderBatchCard(p, showProductTitle) {
+      const m = getBatchMetrics(p);
+      const isOpen = !!openBatchDetailMap[p.id];
+      const totalTx = m.sales.length + m.giveaways.length + m.damaged.length;
+
+      let statusBadge = '';
+      let profitHtml = '';
+      if (m.status === 'profit') {
+        const roiTxt = m.importCost > 0 ? ` (${m.roiPercent >= 0 ? '+' : ''}${m.roiPercent.toFixed(0)}%)` : '';
+        statusBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 ${m.stock <= 0 ? 'Chốt lãi' : 'Đã hòa vốn'}</span>`;
+        profitHtml = `<span class="text-sm font-black text-emerald-600">+${formatMoneyShort(m.netProfit)}<span class="text-[10px] font-bold">${roiTxt}</span></span>`;
+      } else if (m.status === 'loss') {
+        statusBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">🔴 Lỗ đợt</span>`;
+        profitHtml = `<span class="text-sm font-black text-ios-red">-${formatMoneyShort(Math.abs(m.netProfit))}</span>`;
+      } else {
+        const remain = Math.max(m.importCost - m.totalReturn, 0);
+        statusBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">🟡 Hòa vốn ${m.recoverPercent}%</span>`;
+        profitHtml = `<span class="text-xs font-extrabold text-amber-600">Thiếu ${formatMoneyShort(remain)}</span>`;
+      }
+
+      // Lịch sử giao dịch gộp của đợt
+      let detailHtml = '';
+      if (isOpen) {
+        const logs = [
+          ...m.sales.map(s => ({ type: 'sale', date: s.date, id: s.id, qty: s.qty, money: s.totalRevenue, profit: s.profit })),
+          ...m.giveaways.map(g => ({ type: 'gift', date: g.date, id: g.id, qty: g.qty, money: getGiveawayValue(g), note: g.note, hasVal: hasExplicitGiveawayValue(g) })),
+          ...m.damaged.map(d => ({ type: 'dmg', date: d.date, id: d.id, qty: d.qty, money: d.costValue, note: d.note }))
+        ].sort((a, b) => safeStr(b.date).localeCompare(safeStr(a.date)));
+
+        detailHtml = `
+          <div class="mt-2 pt-2 border-t border-dashed border-slate-200 space-y-1.5">
+            ${logs.length === 0 ? `<p class="text-[11px] text-slate-400 text-center py-1">Chưa có giao dịch bán / biếu / hỏng nào cho đợt này</p>` : logs.map(log => {
+              if (log.type === 'sale') {
+                return `
+                  <div class="flex items-center justify-between bg-white rounded-lg px-2.5 py-1.5 border border-slate-100 text-[11px]">
+                    <div>
+                      <span class="font-bold text-ios-green">Bán</span>
+                      <span class="text-slate-400 ml-1">${formatDateShort(log.date)}</span>
+                      <span class="text-slate-700 font-semibold ml-1.5">${formatNum(log.qty)} ${escapeHtml(p.unit)}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="font-bold text-slate-800">${formatMoneyShort(log.money)}</span>
+                      <button onclick="openEditSaleModal('${escapeHtml(log.id)}')" class="text-slate-400 hover:text-ios-blue p-0.5"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                    </div>
+                  </div>`;
+              } else if (log.type === 'gift') {
+                return `
+                  <div class="flex items-center justify-between bg-pink-50/40 rounded-lg px-2.5 py-1.5 border border-pink-100 text-[11px]">
+                    <div>
+                      <span class="font-bold text-ios-pink">Biếu</span>
+                      <span class="text-slate-400 ml-1">${formatDateShort(log.date)}</span>
+                      <span class="text-slate-700 font-semibold ml-1.5">${formatNum(log.qty)} ${escapeHtml(p.unit)}</span>
+                      ${log.note ? `<span class="text-slate-400 ml-1">(${escapeHtml(log.note)})</span>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="font-bold text-ios-pink">${log.hasVal ? formatMoneyShort(log.money) : 'Chưa nhập giá'}</span>
+                      <button onclick="openEditGiveawayModal('${escapeHtml(log.id)}')" class="text-slate-400 hover:text-ios-blue p-0.5"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                    </div>
+                  </div>`;
+              } else {
+                return `
+                  <div class="flex items-center justify-between bg-orange-50/40 rounded-lg px-2.5 py-1.5 border border-orange-100 text-[11px]">
+                    <div>
+                      <span class="font-bold text-ios-orange">Hỏng</span>
+                      <span class="text-slate-400 ml-1">${formatDateShort(log.date)}</span>
+                      <span class="text-slate-700 font-semibold ml-1.5">${formatNum(log.qty)} ${escapeHtml(p.unit)}</span>
+                      ${log.note ? `<span class="text-slate-400 ml-1">(${escapeHtml(log.note)})</span>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="font-semibold text-ios-orange">-${formatMoneyShort(log.money)}</span>
+                      <button onclick="openEditDamagedModal('${escapeHtml(log.id)}')" class="text-slate-400 hover:text-ios-blue p-0.5"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                    </div>
+                  </div>`;
+              }
+            }).join('')}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/70 space-y-2">
+          <!-- Dòng tiêu đề đợt -->
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${showProductTitle ? `<span class="font-black text-slate-900 text-sm">${escapeHtml(p.name)}</span>` : ''}
+                <span class="font-bold text-slate-800 text-xs">${showProductTitle ? '• ' : '➔ '}${escapeHtml(p.batchName || 'Đợt 1')}</span>
+                ${showProductTitle ? renderCatBadge(getProductCategory(p)) : ''}
+                <span class="text-[10px] text-slate-400">${formatDateShort(p.date)}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${statusBadge}
+              <button onclick="openEditBatchModal('${escapeHtml(p.id)}')" class="text-slate-400 hover:text-ios-blue p-1" title="Sửa đợt nhập">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="deleteProduct('${escapeHtml(p.id)}')" class="text-slate-300 hover:text-ios-red p-1" title="Xóa đợt nhập">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Bảng 5 chỉ số số lượng cực gọn: Nhập | Bán | Biếu | Hỏng | Tồn -->
+          <div class="grid grid-cols-5 gap-1 bg-white rounded-xl p-2 border border-slate-100 text-center">
+            <div>
+              <span class="block text-[9px] text-slate-400 font-medium">Nhập</span>
+              <span class="text-xs font-bold text-slate-800">${formatNum(m.importQty)}</span>
+            </div>
+            <div>
+              <span class="block text-[9px] text-slate-400 font-medium">Bán</span>
+              <span class="text-xs font-bold text-ios-blue">${formatNum(m.soldQty)}</span>
+            </div>
+            <div>
+              <span class="block text-[9px] text-slate-400 font-medium">Biếu</span>
+              <span class="text-xs font-bold text-ios-pink">${formatNum(m.giveQty)}</span>
+            </div>
+            <div>
+              <span class="block text-[9px] text-slate-400 font-medium">Hỏng</span>
+              <span class="text-xs font-bold text-ios-orange">${formatNum(m.dmgQty)}</span>
+            </div>
+            <div>
+              <span class="block text-[9px] text-slate-400 font-medium">Tồn (${escapeHtml(p.unit)})</span>
+              <span class="text-xs font-black ${m.stock > 0 ? 'text-emerald-600' : 'text-slate-400'}">${formatNum(m.stock)}</span>
+            </div>
+          </div>
+
+          <!-- Tài chính & Đơn giá TB -->
+          <div class="flex items-end justify-between gap-2 text-[11px] pt-0.5">
+            <div class="space-y-0.5 text-slate-600">
+              <p>Vốn: <b class="text-slate-800">${formatMoneyShort(m.importCost)}</b> <span class="text-[10px] text-slate-400">(${formatMoneyShort(m.avgImportPrice)}/${escapeHtml(p.unit)})</span></p>
+              <p>
+                Bán: <b class="text-ios-blue">${formatMoneyShort(m.salesRev)}</b>
+                ${m.soldQty > 0 ? `<span class="text-[10px] text-slate-400">(${formatMoneyShort(m.avgSalePrice)}/${escapeHtml(p.unit)})</span>` : ''}
+                ${m.giveVal > 0 ? ` • Biếu: <b class="text-ios-pink">${formatMoneyShort(m.giveVal)}</b>` : ''}
+              </p>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="block text-[9px] text-slate-400 font-medium">Lời / Lỗ đợt</span>
+              ${profitHtml}
+            </div>
+          </div>
+
+          <!-- Thanh tiến trình hoàn vốn nếu đang bán -->
+          ${m.status === 'recovering' ? `
+            <div class="w-full bg-slate-200/80 h-1.5 rounded-full overflow-hidden">
+              <div class="bg-amber-500 h-full rounded-full transition-all" style="width:${m.recoverPercent}%"></div>
+            </div>
+          ` : ''}
+
+          <!-- Nút mở lịch sử chi tiết đợt -->
+          <div class="flex justify-between items-center pt-0.5">
+            <button onclick="toggleBatchDetail('${escapeHtml(p.id)}')" class="text-[11px] font-semibold text-ios-blue flex items-center gap-1">
+              <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
+              ${isOpen ? 'Ẩn chi tiết giao dịch' : `Xem giao dịch đợt này (${totalTx})`}
+            </button>
+            ${m.dmgCost > 0 ? `<span class="text-[10px] text-ios-orange font-semibold">Hao hụt: ${formatMoneyShort(m.dmgCost)}</span>` : ''}
+          </div>
+          ${detailHtml}
+        </div>
+      `;
+    }
+
+    // ===================== 1. PRODUCTS TAB =====================
+    function toggleAddProductForm() {
+      showAddProductForm = !showAddProductForm;
       renderProducts();
       safeIcons();
     }
-    function setProductCategoryFilter(filterKey) {
-      selectedProductCategoryFilter = filterKey;
-      renderProducts();
-      safeIcons();
-    }
+    function setProductFilterCat(cat) { productFilterCat = cat; renderProducts(); safeIcons(); }
+    function toggleProductHideEmpty() { productHideEmpty = !productHideEmpty; renderProducts(); safeIcons(); }
+    function onProductSearch(val) { productSearch = val; renderProducts(true); safeIcons(); }
+    function toggleDailyImportsGroup(dateKey) { openDailyImportsMap[dateKey] = !openDailyImportsMap[dateKey]; renderProducts(); safeIcons(); }
     function onProductNameInput() {
       if (manualCategoryTouched) return;
       const nameEl = document.getElementById('p-name');
       const catEl = document.getElementById('p-category');
       if (nameEl && catEl && nameEl.value.trim().length > 0) catEl.value = inferCategoryFromName(nameEl.value);
     }
-    function onManualCategoryChange() { manualCategoryTouched = true; }
+    function calcProductPrices() {
+      const qty = cleanNum(document.getElementById('p-qty').value);
+      const totalCost = cleanNum(document.getElementById('p-total-cost').value);
+      const avg = qty > 0 && totalCost > 0 ? totalCost / qty : 0;
+      document.getElementById('p-avg-cost-preview').innerText = formatMoneyShort(avg);
+      document.getElementById('p-min-price-preview').innerText = formatMoneyShort(avg * 1.5);
+    }
 
-    function changeProductGroupCategory(encodedName, newCategory) {
-      const targetName = decodeURIComponent(encodedName);
-      if (newCategory !== 'nong_san' && newCategory !== 'rau_cu') return;
-      const matchedIds = new Set();
-      db.products.forEach(p => {
-        if (p && safeStr(p.name).trim() === targetName) {
-          p.category = newCategory;
-          matchedIds.add(p.id);
-        }
-      });
-      db.imports.forEach(imp => {
-        if (imp && (matchedIds.has(imp.productId) || safeStr(imp.productName).trim() === targetName)) {
-          imp.category = newCategory;
-        }
-      });
-      saveDB();
+    function changeProductGroupCategory(encodedName, newCat) {
+      const target = decodeURIComponent(encodedName);
+      db.products.forEach(p => { if (safeStr(p.name).trim() === target) p.category = newCat; });
+      saveDB(`Đã chuyển "${target}" sang ${CATEGORIES[newCat].label}`);
       renderProducts();
       safeIcons();
     }
 
-    function renderProducts() {
+    function renderProducts(keepSearchFocus) {
       manualCategoryTouched = false;
       const container = document.getElementById('app-content');
+
+      // Gợi ý tên sản phẩm đã từng nhập để gõ cực nhanh
+      const uniqueNames = Array.from(new Set(db.products.map(p => safeStr(p.name).trim()).filter(Boolean)));
+      const datalistHtml = `<datalist id="product-name-list">${uniqueNames.map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>`;
+
       let html = `
-        <div class="bg-white rounded-2xl p-4 shadow-sm mb-6 border border-slate-100">
-          <h2 class="text-base font-semibold mb-3 flex items-center text-slate-800">
-            <i data-lucide="plus-circle" class="w-5 h-5 mr-2 text-ios-blue"></i> Thêm / Nhập sản phẩm mới
-          </h2>
-          <form onsubmit="handleAddProduct(event)" class="space-y-3">
-            <div class="grid grid-cols-3 gap-2">
-              <div class="col-span-2">
-                <label class="block text-xs text-slate-500 mb-1">Tên sản phẩm</label>
-                <input type="text" id="p-name" oninput="onProductNameInput()" required placeholder="Bắp cải, Khoai mật..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+        ${datalistHtml}
+        <!-- Nút mở/đóng form nhập hàng -->
+        <div class="bg-white rounded-2xl shadow-sm mb-4 border border-slate-100 overflow-hidden">
+          <button type="button" onclick="toggleAddProductForm()" class="w-full px-4 py-3 flex items-center justify-between text-left">
+            <span class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="plus-circle" class="w-5 h-5 text-ios-blue"></i> Nhập lô / sản phẩm mới
+            </span>
+            <span class="text-xs font-semibold text-ios-blue flex items-center gap-1">
+              ${showAddProductForm ? 'Thu gọn' : 'Mở form'}
+              <i data-lucide="${showAddProductForm ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+            </span>
+          </button>
+          ${showAddProductForm ? `
+            <form onsubmit="handleAddProduct(event)" class="px-4 pb-4 pt-1 space-y-2.5 border-t border-slate-100">
+              <div class="grid grid-cols-3 gap-2">
+                <div class="col-span-2">
+                  <label class="block text-[11px] text-slate-500 mb-1">Tên sản phẩm</label>
+                  <input list="product-name-list" type="text" id="p-name" oninput="onProductNameInput()" required placeholder="Bắp cải, Khoai mật..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 mb-1">Danh mục</label>
+                  <select id="p-category" onchange="manualCategoryTouched=true" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                    <option value="rau_cu">🥬 Rau củ</option>
+                    <option value="nong_san">🌾 Nông sản</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label class="block text-xs text-slate-500 mb-1">Danh mục</label>
-                <select id="p-category" onchange="onManualCategoryChange()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ios-blue">
-                  <option value="rau_cu">🥬 Rau củ</option>
-                  <option value="nong_san">🌾 Nông sản</option>
-                </select>
+              <div class="grid grid-cols-3 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-500 mb-1">Đợt (tự đánh số)</label>
+                  <input type="text" id="p-batch" placeholder="Đợt 1..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 mb-1">Đơn vị</label>
+                  <input type="text" id="p-unit" required placeholder="kg, bó..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 mb-1">Ngày nhập</label>
+                  <input type="date" id="p-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                </div>
               </div>
-            </div>
-            <div class="grid grid-cols-3 gap-2">
-              <div>
-                <label class="block text-xs text-slate-500 mb-1">Tên/Số đợt</label>
-                <input type="text" id="p-batch" placeholder="Đợt 1, Đợt 2..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-500 mb-1">Số lượng nhập</label>
+                  <input type="number" step="any" id="p-qty" oninput="calcProductPrices()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 mb-1">Tổng vốn nhập (VND)</label>
+                  <input type="number" min="0" id="p-total-cost" oninput="calcProductPrices()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                </div>
               </div>
-              <div>
-                <label class="block text-xs text-slate-500 mb-1">Đơn vị tính</label>
-                <input type="text" id="p-unit" required placeholder="kg, cây..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+              <div class="bg-blue-50/70 rounded-xl p-2.5 grid grid-cols-2 gap-2 border border-blue-100 text-xs">
+                <div><span class="text-slate-500 block text-[10px]">Giá nhập TB / ĐVT:</span><span id="p-avg-cost-preview" class="font-bold text-slate-800">0đ</span></div>
+                <div><span class="text-slate-500 block text-[10px]">Gợi ý giá bán (+50%):</span><span id="p-min-price-preview" class="font-bold text-ios-green">0đ</span></div>
               </div>
-              <div>
-                <label class="block text-xs text-slate-500 mb-1">Ngày nhập</label>
-                <input type="date" id="p-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-xs text-slate-500 mb-1">Số lượng nhập</label>
-                <input type="number" step="any" id="p-qty" oninput="calcProductPrices()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
-              </div>
-              <div>
-                <label class="block text-xs text-slate-500 mb-1">Tổng giá nhập đợt này (VND)</label>
-                <input type="number" id="p-total-cost" oninput="calcProductPrices()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
-              </div>
-            </div>
-            <div class="bg-blue-50/60 rounded-xl p-3 grid grid-cols-2 gap-2 border border-blue-100 text-xs">
-              <div>
-                <span class="text-slate-500 block">Giá nhập TB / ĐVT:</span>
-                <span id="p-avg-cost-preview" class="font-bold text-slate-800">0 đ</span>
-              </div>
-              <div>
-                <span class="text-slate-500 block">Gợi ý giá bán (&gt;50% lãi):</span>
-                <span id="p-min-price-preview" class="font-bold text-ios-green">0 đ</span>
-              </div>
-            </div>
-            <button type="submit" class="w-full bg-ios-blue text-white font-medium py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
-              Lưu Sản Phẩm Mới
-            </button>
-          </form>
+              <button type="submit" class="w-full bg-ios-blue text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
+                Lưu Lô Hàng Nhập
+              </button>
+            </form>
+          ` : ''}
         </div>
 
-        <div class="space-y-3 mb-6">
-          <h2 class="text-sm font-semibold text-slate-500 px-1">Kho hiện tại (Nhóm theo danh mục)</h2>
-          <div class="grid grid-cols-3 gap-2">
-            <button onclick="setProductCategoryFilter('all')" class="py-2 rounded-xl text-xs font-bold border transition-colors ${selectedProductCategoryFilter === 'all' ? 'bg-ios-blue text-white border-ios-blue shadow-sm' : 'bg-white text-slate-600 border-slate-200'}">Tất cả</button>
-            <button onclick="setProductCategoryFilter('nong_san')" class="py-2 rounded-xl text-xs font-bold border transition-colors ${selectedProductCategoryFilter === 'nong_san' ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : 'bg-white text-amber-700 border-amber-200'}">🌾 Nông sản</button>
-            <button onclick="setProductCategoryFilter('rau_cu')" class="py-2 rounded-xl text-xs font-bold border transition-colors ${selectedProductCategoryFilter === 'rau_cu' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-emerald-700 border-emerald-200'}">🥬 Rau củ</button>
+        <!-- Tìm kiếm & Bộ lọc kho -->
+        <div class="space-y-2.5 mb-4">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="p-search-input" value="${escapeHtml(productSearch)}" oninput="onProductSearch(this.value)" placeholder="Tìm tên sản phẩm hoặc số đợt..." class="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-ios-blue">
           </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex gap-1.5">
+              <button onclick="setProductFilterCat('all')" class="px-3 py-1.5 rounded-xl text-xs font-bold border ${productFilterCat === 'all' ? 'bg-ios-blue text-white border-ios-blue' : 'bg-white text-slate-600 border-slate-200'}">Tất cả</button>
+              <button onclick="setProductFilterCat('nong_san')" class="px-3 py-1.5 rounded-xl text-xs font-bold border ${productFilterCat === 'nong_san' ? CATEGORIES.nong_san.activeBtn : 'bg-white text-amber-700 border-amber-200'}">🌾 Nông sản</button>
+              <button onclick="setProductFilterCat('rau_cu')" class="px-3 py-1.5 rounded-xl text-xs font-bold border ${productFilterCat === 'rau_cu' ? CATEGORIES.rau_cu.activeBtn : 'bg-white text-emerald-700 border-emerald-200'}">🥬 Rau củ</button>
+            </div>
+            <button onclick="toggleProductHideEmpty()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border shrink-0 ${productHideEmpty ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}">
+              ${productHideEmpty ? 'Đang ẩn hết hàng' : 'Ẩn hết hàng'}
+            </button>
+          </div>
+        </div>
       `;
 
-      if (db.products.length === 0) {
-        html += `<div class="text-center py-6 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200"><p class="text-xs">Chưa có sản phẩm nào trong kho</p></div>`;
+      // Lọc danh sách sản phẩm
+      const q = productSearch.trim().toLowerCase();
+      const filteredProds = db.products.filter(p => {
+        if (productFilterCat !== 'all' && getProductCategory(p) !== productFilterCat) return false;
+        if (productHideEmpty && cleanNum(p.currentStock) <= 0) return false;
+        if (q && !safeStr(p.name).toLowerCase().includes(q) && !safeStr(p.batchName).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      html += `<div class="space-y-4 mb-6">`;
+      if (filteredProds.length === 0) {
+        html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200"><p class="text-xs">Không có sản phẩm nào phù hợp bộ lọc</p></div>`;
       } else {
-        const categoriesToShow = selectedProductCategoryFilter === 'all' ? CATEGORY_ORDER : [selectedProductCategoryFilter];
-        let renderedAnyCategory = false;
-
-        categoriesToShow.forEach(catKey => {
+        const catsToShow = productFilterCat === 'all' ? CATEGORY_ORDER : [productFilterCat];
+        catsToShow.forEach(catKey => {
           const catInfo = CATEGORIES[catKey];
-          const catProducts = db.products.filter(p => p && getProductCategory(p) === catKey);
-          if (catProducts.length === 0) return;
-          renderedAnyCategory = true;
+          const catProds = filteredProds.filter(p => getProductCategory(p) === catKey);
+          if (catProds.length === 0) return;
 
-          let groupedProducts = {};
-          let catTotalCost = 0;
-          catProducts.forEach(p => {
+          const grouped = {};
+          let catCost = 0;
+          catProds.forEach(p => {
             const key = safeStr(p.name || 'Không tên').trim();
-            if (!groupedProducts[key]) groupedProducts[key] = { name: key, unit: p.unit || '', category: catKey, totalStock: 0, totalCost: 0, batches: [] };
-            groupedProducts[key].totalStock += cleanNum(p.currentStock);
-            groupedProducts[key].totalCost += cleanNum(p.totalCost);
-            groupedProducts[key].batches.push(p);
-            catTotalCost += cleanNum(p.totalCost);
+            if (!grouped[key]) grouped[key] = { name: key, unit: p.unit, totalStock: 0, totalCost: 0, batches: [] };
+            grouped[key].totalStock = cleanNum(grouped[key].totalStock + cleanNum(p.currentStock));
+            grouped[key].totalCost = cleanNum(grouped[key].totalCost + cleanNum(p.totalCost));
+            grouped[key].batches.push(p);
+            catCost += cleanNum(p.totalCost);
           });
 
           html += `
-            <div class="space-y-2.5 pt-1">
-              <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${catInfo.headerClass}">
-                <div class="flex items-center gap-2">
-                  <span class="text-sm font-black">${catInfo.emoji} ${catInfo.label}</span>
-                  <span class="text-[10px] font-bold bg-white/80 px-2 py-0.5 rounded-full">${Object.keys(groupedProducts).length} mặt hàng</span>
-                </div>
-                <span class="text-xs font-bold">Tổng vốn: ${formatMoney(catTotalCost)}</span>
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${catInfo.header}">
+                <span class="text-xs font-black">${catInfo.emoji} ${catInfo.label} (${Object.keys(grouped).length} mặt hàng • ${catProds.length} đợt)</span>
+                <span class="text-xs font-bold">Vốn: ${formatMoneyShort(catCost)}</span>
               </div>
-              <div class="grid grid-cols-1 gap-3">
           `;
 
-          Object.keys(groupedProducts).forEach(nameKey => {
-            const group = groupedProducts[nameKey];
-            const encodedName = encodeParam(group.name);
-            const otherCatKey = catKey === 'nong_san' ? 'rau_cu' : 'nong_san';
-            const otherCatLabel = CATEGORIES[otherCatKey].label;
-
+          Object.keys(grouped).forEach(nameKey => {
+            const g = grouped[nameKey];
+            const otherCat = catKey === 'nong_san' ? 'rau_cu' : 'nong_san';
+            // Sắp xếp đợt mới nhất lên trên
+            const sortedBatches = [...g.batches].sort((a, b) => safeStr(b.date).localeCompare(safeStr(a.date)));
             html += `
-              <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
-                <div class="flex justify-between items-start gap-2 border-b border-slate-100 pb-2.5">
+              <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 space-y-2.5">
+                <div class="flex justify-between items-start gap-2 border-b border-slate-100 pb-2">
                   <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span class="font-black text-slate-900 text-base">${escapeHtml(group.name)}</span>
-                      ${renderCategoryBadge(group.category)}
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-black text-slate-900 text-base">${escapeHtml(g.name)}</span>
+                      ${renderCatBadge(catKey)}
                     </div>
-                    <span class="text-[11px] font-semibold text-slate-400 block mt-1">Tổng tồn kho: <b class="text-emerald-600 font-bold">${formatNum(group.totalStock)} ${escapeHtml(group.unit)}</b></span>
+                    <p class="text-[11px] text-slate-500 mt-0.5">
+                      Tổng tồn: <b class="${g.totalStock > 0 ? 'text-emerald-600' : 'text-slate-400'}">${formatNum(g.totalStock)} ${escapeHtml(g.unit)}</b>
+                      • Tổng vốn: <b class="text-slate-700">${formatMoneyShort(g.totalCost)}</b>
+                    </p>
                   </div>
-                  <div class="text-right flex flex-col items-end gap-1.5">
-                    <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">Tổng vốn: ${formatMoney(group.totalCost)}</span>
-                    <button onclick="changeProductGroupCategory('${encodedName}', '${otherCatKey}')" class="text-[10px] font-semibold text-slate-400 hover:text-ios-blue underline">Chuyển sang ${otherCatLabel}</button>
-                  </div>
+                  <button onclick="changeProductGroupCategory('${encodeURIComponent(g.name).replace(/'/g, '%27')}', '${otherCat}')" class="text-[10px] font-semibold text-slate-400 hover:text-ios-blue underline shrink-0 mt-1">
+                    Sang ${CATEGORIES[otherCat].label}
+                  </button>
                 </div>
                 <div class="space-y-2">
-                  ${group.batches.map(p => {
-                    const origStock = cleanNum(p.originalStock || p.currentStock);
-                    return `
-                      <div class="bg-slate-50/80 rounded-xl p-2.5 flex justify-between items-center border border-slate-100 text-xs">
-                        <div>
-                          <div class="flex items-center gap-2">
-                            <span class="font-bold text-slate-800">➔ ${escapeHtml(p.batchName || 'Đợt 1')}</span>
-                            <span class="text-[10px] text-slate-400">(${formatDateDisplay(p.date)})</span>
-                          </div>
-                          <p class="text-slate-500 mt-1">
-                            Nhập ban đầu: <b class="text-slate-800 font-semibold">${formatNum(origStock)} ${escapeHtml(p.unit)}</b> |
-                            Tồn: <b class="${cleanNum(p.currentStock) > 0 ? 'text-emerald-600' : 'text-slate-400'} font-bold">${formatNum(p.currentStock)} ${escapeHtml(p.unit)}</b> |
-                            Vốn: <b class="text-slate-700 font-semibold">${formatMoney(p.totalCost)}</b>
-                          </p>
-                        </div>
-                        <button onclick="deleteProduct('${escapeHtml(p.id)}')" class="text-slate-300 hover:text-ios-red p-1.5" title="Xóa đợt nhập này"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                      </div>
-                    `;
-                  }).join('')}
+                  ${sortedBatches.map(p => renderBatchCard(p, false)).join('')}
                 </div>
               </div>
             `;
           });
-          html += `</div></div>`;
+          html += `</div>`;
         });
-        if (!renderedAnyCategory) {
-          html += `<div class="text-center py-6 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200"><p class="text-xs">Chưa có sản phẩm nào trong mục này</p></div>`;
-        }
       }
+      html += `</div>`;
 
-      html += `</div><div class="space-y-3"><h2 class="text-sm font-semibold text-slate-500 px-1">Nhật ký nhập hàng theo ngày</h2>`;
-      const validImports = db.imports || [];
-      if (validImports.length === 0) {
-        html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200"><i data-lucide="package-plus" class="w-10 h-10 mx-auto mb-2 opacity-50"></i><p class="text-sm">Chưa có lịch sử nhập hàng</p></div>`;
+      // Nhật ký nhập hàng theo ngày (nhóm Nông sản & Rau củ)
+      html += `<div class="space-y-2.5"><h2 class="text-xs font-bold uppercase tracking-wide text-slate-400 px-1">Nhật ký nhập hàng theo ngày</h2>`;
+      if (db.imports.length === 0) {
+        html += `<div class="text-center py-6 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Chưa có lịch sử nhập hàng</div>`;
       } else {
-        let dailyImportMap = {};
-        validImports.forEach(imp => {
-          if (!imp) return;
-          const dateKey = normalizeDateStr(imp.date) || 'Chưa rõ ngày';
-          const catKey = getImportCategory(imp);
-          if (!dailyImportMap[dateKey]) {
-            dailyImportMap[dateKey] = { totalMoney: 0, nong_san_money: 0, rau_cu_money: 0, nong_san_items: [], rau_cu_items: [], totalCount: 0 };
-          }
-          const cost = cleanNum(imp.totalCost);
-          dailyImportMap[dateKey].totalMoney += cost;
-          dailyImportMap[dateKey].totalCount += 1;
-          if (catKey === 'nong_san') {
-            dailyImportMap[dateKey].nong_san_money += cost;
-            dailyImportMap[dateKey].nong_san_items.push(imp);
-          } else {
-            dailyImportMap[dateKey].rau_cu_money += cost;
-            dailyImportMap[dateKey].rau_cu_items.push(imp);
-          }
+        const dailyMap = {};
+        db.imports.forEach(imp => {
+          const dk = normalizeDateStr(imp.date) || 'Chưa rõ ngày';
+          const ck = getImportCategory(imp);
+          if (!dailyMap[dk]) dailyMap[dk] = { total: 0, nong_san: 0, rau_cu: 0, nong_san_items: [], rau_cu_items: [], count: 0 };
+          const c = cleanNum(imp.totalCost);
+          dailyMap[dk].total += c;
+          dailyMap[dk].count += 1;
+          dailyMap[dk][ck] += c;
+          dailyMap[dk][ck + '_items'].push(imp);
         });
+        const sortedDates = Object.keys(dailyMap).sort().reverse();
+        if (sortedDates.length > 0 && openDailyImportsMap[sortedDates[0]] === undefined) openDailyImportsMap[sortedDates[0]] = true;
 
-        const sortedImportDates = Object.keys(dailyImportMap).sort().reverse();
-        if (sortedImportDates.length > 0 && openDailyImportsMap[sortedImportDates[0]] === undefined) openDailyImportsMap[sortedImportDates[0]] = true;
-
-        sortedImportDates.forEach(dateKey => {
-          const group = dailyImportMap[dateKey];
-          const isOpen = !!openDailyImportsMap[dateKey];
+        sortedDates.forEach(dk => {
+          const grp = dailyMap[dk];
+          const isOpen = !!openDailyImportsMap[dk];
           html += `
-            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-3">
-              <div onclick="toggleDailyImportsGroup('${escapeHtml(dateKey)}')" class="p-4 bg-slate-50/80 flex items-center justify-between cursor-pointer hover:bg-slate-100/80 transition-colors select-none border-b border-slate-100">
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <div onclick="toggleDailyImportsGroup('${escapeHtml(dk)}')" class="p-3.5 bg-slate-50/70 flex items-center justify-between cursor-pointer select-none">
                 <div>
                   <div class="flex items-center gap-2">
-                    <span class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4 text-ios-blue"></i> ${formatDateDisplay(dateKey)}</span>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">${group.totalCount} mặt hàng</span>
+                    <span class="font-bold text-slate-900 text-xs flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5 text-ios-blue"></i> ${formatDateDisplay(dk)}</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">${grp.count} lô</span>
                   </div>
-                  <p class="text-xs text-slate-500 mt-1">Tổng tiền ngày nhập: <b class="text-slate-900 font-bold">${formatMoney(group.totalMoney)}</b></p>
-                  <div class="flex flex-wrap gap-2 mt-1 text-[10px]">
-                    ${group.nong_san_items.length > 0 ? `<span class="text-amber-700 font-semibold">🌾 Nông sản: ${formatMoney(group.nong_san_money)}</span>` : ''}
-                    ${group.rau_cu_items.length > 0 ? `<span class="text-emerald-700 font-semibold">🥬 Rau củ: ${formatMoney(group.rau_cu_money)}</span>` : ''}
+                  <p class="text-xs text-slate-600 mt-1">Tổng nhập: <b class="text-slate-900">${formatMoneyShort(grp.total)}</b></p>
+                  <div class="flex flex-wrap gap-2 mt-0.5 text-[10px]">
+                    ${grp.nong_san_items.length > 0 ? `<span class="text-amber-700 font-semibold">🌾 Nông sản: ${formatMoneyShort(grp.nong_san)}</span>` : ''}
+                    ${grp.rau_cu_items.length > 0 ? `<span class="text-emerald-700 font-semibold">🥬 Rau củ: ${formatMoneyShort(grp.rau_cu)}</span>` : ''}
                   </div>
                 </div>
-                <i data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}"></i>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>
               </div>
               ${isOpen ? `
-                <div class="p-3 space-y-3 bg-white">
-                  ${CATEGORY_ORDER.map(catKey => {
-                    const items = catKey === 'nong_san' ? group.nong_san_items : group.rau_cu_items;
-                    if (items.length === 0) return '';
-                    const catInfo = CATEGORIES[catKey];
-                    const catMoney = catKey === 'nong_san' ? group.nong_san_money : group.rau_cu_money;
+                <div class="p-3 space-y-2.5 border-t border-slate-100">
+                  ${CATEGORY_ORDER.map(ck => {
+                    const list = grp[ck + '_items'];
+                    if (list.length === 0) return '';
+                    const ci = CATEGORIES[ck];
                     return `
                       <div class="space-y-1.5">
-                        <div class="flex justify-between items-center px-2 py-1 rounded-lg border text-[11px] font-bold ${catInfo.headerClass}">
-                          <span>${catInfo.emoji} ${catInfo.label} (${items.length})</span>
-                          <span>${formatMoney(catMoney)}</span>
+                        <div class="flex justify-between items-center px-2 py-1 rounded-lg border text-[10px] font-bold ${ci.header}">
+                          <span>${ci.emoji} ${ci.label} (${list.length})</span>
+                          <span>${formatMoneyShort(grp[ck])}</span>
                         </div>
-                        ${items.map(imp => `
-                          <div class="bg-slate-50/60 rounded-xl p-3 flex justify-between items-center border border-slate-100">
+                        ${list.map(imp => `
+                          <div class="bg-slate-50/70 rounded-xl px-3 py-2 flex justify-between items-center border border-slate-100 text-xs">
                             <div>
-                              <span class="font-bold text-slate-800 text-xs">${escapeHtml(imp.productName)} (${escapeHtml(imp.batchName || 'Đợt 1')})</span>
-                              <p class="text-[11px] text-slate-500 mt-0.5">Số lượng: <b class="text-slate-700">${formatNum(imp.qty)} ${escapeHtml(imp.unit)}</b></p>
+                              <span class="font-bold text-slate-800">${escapeHtml(imp.productName)} (${escapeHtml(imp.batchName || 'Đợt 1')})</span>
+                              <span class="text-[11px] text-slate-500 block">SL: <b>${formatNum(imp.qty)} ${escapeHtml(imp.unit)}</b></span>
                             </div>
-                            <div class="text-right flex items-center gap-2.5">
-                              <p class="text-xs font-bold text-slate-900">${formatMoney(imp.totalCost)}</p>
-                              <button onclick="deleteProduct('${escapeHtml(imp.productId)}')" class="text-slate-300 hover:text-ios-red p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                            <div class="flex items-center gap-2">
+                              <span class="font-bold text-slate-900">${formatMoneyShort(imp.totalCost)}</span>
+                              <button onclick="openEditBatchModal('${escapeHtml(imp.productId)}')" class="text-slate-400 hover:text-ios-blue p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                             </div>
                           </div>
                         `).join('')}
@@ -652,14 +1323,11 @@
       }
       html += `</div>`;
       container.innerHTML = html;
-    }
 
-    function calcProductPrices() {
-      const qty = cleanNum(document.getElementById('p-qty').value);
-      const totalCost = cleanNum(document.getElementById('p-total-cost').value);
-      let avgCost = qty > 0 && totalCost > 0 ? totalCost / qty : 0;
-      document.getElementById('p-avg-cost-preview').innerText = formatMoney(avgCost);
-      document.getElementById('p-min-price-preview').innerText = formatMoney(avgCost * 1.5);
+      if (keepSearchFocus) {
+        const inp = document.getElementById('p-search-input');
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      }
     }
 
     function handleAddProduct(e) {
@@ -671,10 +1339,11 @@
       const date = document.getElementById('p-date').value;
       const importQty = cleanNum(document.getElementById('p-qty').value);
       const totalImportCost = cleanNum(document.getElementById('p-total-cost').value);
-      if (importQty <= 0) { alert("Số lượng nhập phải lớn hơn 0!"); return; }
+      if (importQty <= 0) { alert('Số lượng nhập phải lớn hơn 0!'); return; }
+
       if (!batchInput) {
-        const existingCount = db.products.filter(p => p && safeStr(p.name).trim().toLowerCase() === name.toLowerCase()).length;
-        batchInput = `Đợt ${existingCount + 1}`;
+        const cnt = db.products.filter(p => safeStr(p.name).trim().toLowerCase() === name.toLowerCase()).length;
+        batchInput = `Đợt ${cnt + 1}`;
       }
       const productId = 'P_' + Date.now();
       db.products.push({
@@ -686,136 +1355,174 @@
         batchName: batchInput, unit, qty: importQty, totalCost: totalImportCost
       });
       openDailyImportsMap[date] = true;
-      saveDB();
+      showAddProductForm = false;
+      saveDB(`Đã nhập ${name} (${batchInput})`);
       renderProducts();
       safeIcons();
     }
 
     function deleteProduct(id) {
-      if (confirm("Xóa đợt nhập sản phẩm này sẽ xóa hoàn toàn khỏi kho và các lịch sử bán liên quan. Bạn có chắc chắn?")) {
-        db.products = db.products.filter(p => p && p.id !== id);
-        db.imports = db.imports.filter(i => i && i.productId !== id);
-        db.sales = db.sales.filter(s => s && s.productId !== id);
-        db.giveaways = db.giveaways.filter(g => g && g.productId !== id);
-        db.damaged = db.damaged.filter(d => d && d.productId !== id);
-        saveDB();
-        renderProducts();
-        safeIcons();
+      const p = db.products.find(x => x.id === id);
+      const label = p ? `${p.name} (${p.batchName || 'Đợt 1'})` : 'đợt nhập này';
+      if (confirm(`Xóa "${label}" sẽ xóa luôn các lịch sử bán, biếu, hỏng thuộc đợt này. Bạn có chắc chắn?`)) {
+        db.products = db.products.filter(x => x.id !== id);
+        db.imports = db.imports.filter(x => x.productId !== id);
+        db.sales = db.sales.filter(x => x.productId !== id);
+        db.giveaways = db.giveaways.filter(x => x.productId !== id);
+        db.damaged = db.damaged.filter(x => x.productId !== id);
+        saveDB('Đã xóa đợt nhập');
+        switchTab(currentTab);
       }
     }
 
-    // 2. SALES TAB
-    function toggleDailySalesGroup(dateKey) {
-      openDailySalesMap[dateKey] = !openDailySalesMap[dateKey];
-      renderSales();
-      safeIcons();
+    // ===================== 2. SALES TAB =====================
+    function toggleDailySalesGroup(dateKey) { openDailySalesMap[dateKey] = !openDailySalesMap[dateKey]; renderSales(); safeIcons(); }
+
+    function fillRemainingStock(selectId, qtyInputId, previewFn) {
+      const pId = document.getElementById(selectId).value;
+      const p = db.products.find(x => x.id === pId);
+      if (!p) { showToast('Hãy chọn sản phẩm trước'); return; }
+      const qEl = document.getElementById(qtyInputId);
+      if (qEl) {
+        qEl.value = cleanNum(p.currentStock);
+        if (previewFn) previewFn();
+      }
+    }
+
+    function onSelectSaleProduct() {
+      const pId = document.getElementById('s-product-id').value;
+      const prod = db.products.find(p => p.id === pId);
+      if (prod && prod.originalStock > 0) {
+        const avgCost = prod.totalCost / prod.originalStock;
+        const qty = cleanNum(document.getElementById('s-qty').value);
+        if (qty > 0 && !document.getElementById('s-total-revenue').value) {
+          document.getElementById('s-total-revenue').value = Math.round(qty * avgCost * 1.5);
+        }
+      }
+      calcSalePreview();
+    }
+
+    function calcSalePreview() {
+      const pId = document.getElementById('s-product-id').value;
+      const qty = cleanNum(document.getElementById('s-qty').value);
+      const totalRevenue = cleanNum(document.getElementById('s-total-revenue').value);
+      const prod = db.products.find(p => p.id === pId);
+      const unitPrice = qty > 0 ? totalRevenue / qty : 0;
+      const unitCost = prod && prod.originalStock > 0 ? prod.totalCost / prod.originalStock : 0;
+      const profit = totalRevenue - qty * unitCost;
+      document.getElementById('s-unit-price-preview').innerText = formatMoneyShort(unitPrice) + (prod ? '/' + prod.unit : '');
+      const profEl = document.getElementById('s-profit-preview');
+      profEl.innerText = (profit >= 0 ? '+' : '') + formatMoneyShort(profit);
+      profEl.className = `font-bold ${profit >= 0 ? 'text-ios-green' : 'text-ios-red'}`;
     }
 
     function renderSales() {
       const container = document.getElementById('app-content');
-      let availableProducts = db.products.filter(p => p && cleanNum(p.currentStock) > 0);
-      let productOptions = buildGroupedProductOptions(availableProducts);
+      const available = db.products.filter(p => cleanNum(p.currentStock) > 0);
 
       let html = `
-        <div class="bg-white rounded-2xl p-4 shadow-sm mb-6 border border-slate-100">
-          <h2 class="text-base font-semibold mb-3 flex items-center text-slate-800">
-            <i data-lucide="shopping-bag" class="w-5 h-5 mr-2 text-ios-green"></i> Đơn bán hàng mới
+        <div class="bg-white rounded-2xl p-4 shadow-sm mb-5 border border-slate-100">
+          <h2 class="text-sm font-bold mb-3 flex items-center text-slate-800">
+            <i data-lucide="shopping-bag" class="w-4 h-4 mr-2 text-ios-green"></i> Ghi đơn bán hàng mới
           </h2>
-          <form onsubmit="handleAddSale(event)" class="space-y-3">
+          <form onsubmit="handleAddSale(event)" class="space-y-2.5">
             <div>
-              <label class="block text-xs text-slate-500 mb-1">Chọn Sản Phẩm & Đợt Nhập (Tồn &gt; 0)</label>
-              <select id="s-product-id" onchange="onSelectSaleProduct()" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
-                <option value="">-- Chọn đợt nhập sản phẩm --</option>
-                ${productOptions}
+              <label class="block text-[11px] text-slate-500 mb-1">Chọn sản phẩm & đợt nhập (còn tồn)</label>
+              <select id="s-product-id" onchange="onSelectSaleProduct()" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-green">
+                <option value="">-- Chọn đợt nhập --</option>
+                ${buildGroupedProductOptions(available)}
               </select>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
-                <label class="block text-xs text-slate-500 mb-1">Ngày bán</label>
-                <input type="date" id="s-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                <label class="block text-[11px] text-slate-500 mb-1">Ngày bán</label>
+                <input type="date" id="s-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-green">
               </div>
               <div>
-                <label class="block text-xs text-slate-500 mb-1">Số lượng bán</label>
-                <input type="number" step="any" id="s-qty" oninput="calcSalePreview()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                <div class="flex justify-between items-center mb-1">
+                  <label class="text-[11px] text-slate-500">Số lượng bán</label>
+                  <button type="button" onclick="fillRemainingStock('s-product-id','s-qty',calcSalePreview)" class="text-[10px] font-bold text-ios-blue">Bán hết tồn</button>
+                </div>
+                <input type="number" step="any" id="s-qty" oninput="calcSalePreview()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-green">
               </div>
             </div>
             <div>
-              <label class="block text-xs text-slate-500 mb-1">Tổng tiền khách trả (Tổng Doanh Thu - VND)</label>
-              <input type="number" id="s-total-revenue" oninput="calcSalePreview()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+              <label class="block text-[11px] text-slate-500 mb-1">Tổng tiền khách trả (VND)</label>
+              <input type="number" min="0" id="s-total-revenue" oninput="calcSalePreview()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-green">
             </div>
-            <div class="bg-emerald-50/60 rounded-xl p-3 grid grid-cols-2 gap-2 border border-emerald-100 text-xs">
-              <div>
-                <span class="text-slate-500 block">Giá bán thực tế / ĐVT:</span>
-                <span id="s-unit-price-preview" class="font-bold text-slate-800">0 đ</span>
-              </div>
-              <div>
-                <span class="text-slate-500 block">Lợi Nhuận Dự Kiến:</span>
-                <span id="s-profit-preview" class="font-bold text-ios-green">0 đ</span>
-              </div>
+            <div class="bg-emerald-50/70 rounded-xl p-2.5 grid grid-cols-2 gap-2 border border-emerald-100 text-xs">
+              <div><span class="text-slate-500 block text-[10px]">Giá bán thực tế:</span><span id="s-unit-price-preview" class="font-bold text-slate-800">0đ</span></div>
+              <div><span class="text-slate-500 block text-[10px]">Lãi gộp đơn này:</span><span id="s-profit-preview" class="font-bold text-ios-green">0đ</span></div>
             </div>
-            <button type="submit" class="w-full bg-ios-green text-white font-medium py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">Xác Nhận Bán Hàng</button>
+            <button type="submit" class="w-full bg-ios-green text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
+              Xác Nhận Bán Hàng
+            </button>
           </form>
         </div>
-        <div class="space-y-3"><h2 class="text-sm font-semibold text-slate-500 px-1">Lịch sử bán hàng theo ngày</h2>
+
+        <div class="space-y-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wide text-slate-400 px-1">Lịch sử bán hàng theo ngày</h2>
       `;
 
-      const validSales = db.sales.filter(s => s && db.products.some(p => p && p.id === s.productId));
+      const validSales = db.sales.filter(s => db.products.some(p => p.id === s.productId));
       if (validSales.length === 0) {
-        html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200"><i data-lucide="receipt" class="w-10 h-10 mx-auto mb-2 opacity-50"></i><p class="text-sm">Chưa có giao dịch bán nào</p></div>`;
+        html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Chưa có giao dịch bán nào</div>`;
       } else {
-        let dailyGroupMap = {};
+        const dailyMap = {};
         validSales.forEach(s => {
-          const dateKey = normalizeDateStr(s.date) || 'Chưa rõ ngày';
-          if (!dailyGroupMap[dateKey]) dailyGroupMap[dateKey] = { revenue: 0, cost: 0, profit: 0, items: [] };
-          dailyGroupMap[dateKey].revenue += cleanNum(s.totalRevenue);
-          dailyGroupMap[dateKey].cost += cleanNum(s.totalCost);
-          dailyGroupMap[dateKey].profit += cleanNum(s.profit);
-          dailyGroupMap[dateKey].items.push(s);
+          const dk = normalizeDateStr(s.date) || 'Chưa rõ ngày';
+          if (!dailyMap[dk]) dailyMap[dk] = { revenue: 0, profit: 0, items: [] };
+          dailyMap[dk].revenue += cleanNum(s.totalRevenue);
+          dailyMap[dk].profit += cleanNum(s.profit);
+          dailyMap[dk].items.push(s);
         });
-        const sortedDates = Object.keys(dailyGroupMap).sort().reverse();
+        const sortedDates = Object.keys(dailyMap).sort().reverse();
         if (sortedDates.length > 0 && openDailySalesMap[sortedDates[0]] === undefined) openDailySalesMap[sortedDates[0]] = true;
 
-        sortedDates.forEach(dateKey => {
-          const group = dailyGroupMap[dateKey];
-          const marginPercent = group.revenue > 0 ? ((group.profit / group.revenue) * 100).toFixed(1) : 0;
-          const isOpen = !!openDailySalesMap[dateKey];
+        sortedDates.forEach(dk => {
+          const grp = dailyMap[dk];
+          const isOpen = !!openDailySalesMap[dk];
+          const margin = grp.revenue > 0 ? ((grp.profit / grp.revenue) * 100).toFixed(0) : 0;
           html += `
-            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-3">
-              <div onclick="toggleDailySalesGroup('${escapeHtml(dateKey)}')" class="p-4 bg-slate-50/80 flex items-center justify-between cursor-pointer hover:bg-slate-100/80 transition-colors select-none border-b border-slate-100">
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <div onclick="toggleDailySalesGroup('${escapeHtml(dk)}')" class="p-3.5 bg-slate-50/70 flex items-center justify-between cursor-pointer select-none">
                 <div>
                   <div class="flex items-center gap-2">
-                    <span class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4 text-ios-blue"></i> ${formatDateDisplay(dateKey)}</span>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">${group.items.length} mặt hàng</span>
+                    <span class="font-bold text-slate-900 text-xs flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5 text-ios-blue"></i> ${formatDateDisplay(dk)}</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">${grp.items.length} đơn</span>
                   </div>
-                  <p class="text-xs text-slate-500 mt-1">Doanh thu: <b class="text-slate-800">${formatMoney(group.revenue)}</b></p>
+                  <p class="text-xs text-slate-500 mt-0.5">Doanh thu: <b class="text-slate-900">${formatMoneyShort(grp.revenue)}</b></p>
                 </div>
-                <div class="text-right flex items-center gap-3">
+                <div class="flex items-center gap-2.5 text-right">
                   <div>
-                    <span class="text-xs font-bold ${group.profit >= 0 ? 'text-ios-green' : 'text-ios-red'} block">Lãi: ${formatMoney(group.profit)}</span>
-                    <span class="text-[10px] font-bold text-ios-green bg-emerald-50 px-1.5 py-0.5 rounded-full inline-block mt-0.5">${marginPercent}% giá bán</span>
+                    <span class="text-xs font-bold ${grp.profit >= 0 ? 'text-ios-green' : 'text-ios-red'} block">Lãi: ${formatMoneyShort(grp.profit)}</span>
+                    <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">${margin}% DT</span>
                   </div>
-                  <i data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}"></i>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>
                 </div>
               </div>
               ${isOpen ? `
-                <div class="p-3 space-y-2 bg-white">
-                  ${group.items.map(s => {
-                    const prod = db.products.find(p => p && p.id === s.productId);
-                    const itemMargin = cleanNum(s.totalRevenue) > 0 ? ((cleanNum(s.profit) / cleanNum(s.totalRevenue)) * 100).toFixed(1) : 0;
+                <div class="p-3 space-y-2 border-t border-slate-100">
+                  ${grp.items.map(s => {
+                    const p = db.products.find(x => x.id === s.productId);
                     return `
-                      <div class="bg-slate-50/60 rounded-xl p-3 flex justify-between items-center border border-slate-100">
-                        <div>
+                      <div class="bg-slate-50/70 rounded-xl p-2.5 flex justify-between items-center border border-slate-100">
+                        <div class="min-w-0">
                           <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="font-bold text-slate-800 text-xs">${escapeHtml(prod ? prod.name : 'Sản phẩm')} (${escapeHtml(prod ? (prod.batchName || 'Đợt 1') : '')})</span>
-                            ${prod ? renderCategoryBadge(getProductCategory(prod)) : ''}
+                            <span class="font-bold text-slate-800 text-xs">${escapeHtml(p ? p.name : 'Sản phẩm')} (${escapeHtml(p ? p.batchName : '')})</span>
+                            ${p ? renderCatBadge(getProductCategory(p)) : ''}
                           </div>
-                          <p class="text-[11px] text-slate-500 mt-0.5">Số lượng: <b class="text-slate-700">${formatNum(s.qty)} ${escapeHtml(prod ? prod.unit : '')}</b></p>
+                          <p class="text-[11px] text-slate-500 mt-0.5">
+                            Bán: <b class="text-slate-700">${formatNum(s.qty)} ${escapeHtml(p ? p.unit : '')}</b>
+                            <span class="text-slate-400">• ${formatMoneyShort(s.actualUnitPrice)}/${escapeHtml(p ? p.unit : '')}</span>
+                          </p>
                         </div>
-                        <div class="text-right flex items-center gap-2.5">
-                          <div>
-                            <p class="text-xs font-bold text-slate-900">${formatMoney(s.totalRevenue)}</p>
-                            <p class="text-[11px] font-semibold ${cleanNum(s.profit) >= 0 ? 'text-ios-green' : 'text-ios-red'}">Lãi: ${formatMoney(s.profit)} (${itemMargin}%)</p>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <div class="text-right mr-1">
+                            <p class="text-xs font-bold text-slate-900">${formatMoneyShort(s.totalRevenue)}</p>
+                            <p class="text-[10px] font-semibold ${s.profit >= 0 ? 'text-ios-green' : 'text-ios-red'}">Lãi: ${formatMoneyShort(s.profit)}</p>
                           </div>
+                          <button onclick="openEditSaleModal('${escapeHtml(s.id)}')" class="text-slate-400 hover:text-ios-blue p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                           <button onclick="deleteSale('${escapeHtml(s.id)}')" class="text-slate-300 hover:text-ios-red p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                         </div>
                       </div>
@@ -831,183 +1538,123 @@
       container.innerHTML = html;
     }
 
-    function onSelectSaleProduct() {
-      const pId = document.getElementById('s-product-id').value;
-      const prod = db.products.find(p => p && p.id === pId);
-      if (prod && cleanNum(prod.totalCost) > 0 && cleanNum(prod.currentStock) > 0) {
-        let avgCost = cleanNum(prod.totalCost) / cleanNum(prod.originalStock || prod.currentStock);
-        const qty = cleanNum(document.getElementById('s-qty').value);
-        if (qty > 0) document.getElementById('s-total-revenue').value = Math.round(qty * avgCost * 1.5);
-        calcSalePreview();
-      }
-    }
-
-    function calcSalePreview() {
-      const pId = document.getElementById('s-product-id').value;
-      const qty = cleanNum(document.getElementById('s-qty').value);
-      const totalRevenue = cleanNum(document.getElementById('s-total-revenue').value);
-      const prod = db.products.find(p => p && p.id === pId);
-      let unitPrice = qty > 0 ? totalRevenue / qty : 0;
-      let estimatedCost = 0;
-      if (prod && cleanNum(prod.originalStock || prod.currentStock) > 0) {
-        estimatedCost = qty * (cleanNum(prod.totalCost) / cleanNum(prod.originalStock || prod.currentStock));
-      }
-      document.getElementById('s-unit-price-preview').innerText = formatMoney(unitPrice) + ' / đvt';
-      document.getElementById('s-profit-preview').innerText = formatMoney(totalRevenue - estimatedCost);
-    }
-
     function handleAddSale(e) {
       e.preventDefault();
       const productId = document.getElementById('s-product-id').value;
       const date = document.getElementById('s-date').value;
       const qty = cleanNum(document.getElementById('s-qty').value);
       const totalRevenue = cleanNum(document.getElementById('s-total-revenue').value);
-      const prod = db.products.find(p => p && p.id === productId);
-      if (!prod) { alert("Vui lòng chọn sản phẩm!"); return; }
-      if (qty <= 0) { alert("Số lượng bán phải lớn hơn 0!"); return; }
-      const currentStockClean = cleanNum(prod.currentStock);
-      if (qty > currentStockClean && !confirm(`Số lượng bán (${formatNum(qty)}) vượt quá tồn kho hiện tại (${formatNum(currentStockClean)} ${prod.unit}). Tiếp tục?`)) return;
+      const prod = db.products.find(p => p.id === productId);
+      if (!prod) { alert('Vui lòng chọn sản phẩm!'); return; }
+      if (qty <= 0) { alert('Số lượng bán phải lớn hơn 0!'); return; }
+      if (qty > cleanNum(prod.currentStock) && !confirm(`Số lượng bán (${formatNum(qty)}) vượt tồn kho (${formatNum(prod.currentStock)} ${prod.unit}). Tiếp tục?`)) return;
 
-      let unitCost = cleanNum(prod.totalCost) / cleanNum(prod.originalStock || prod.currentStock);
-      let totalCostCalculated = qty * unitCost;
-      prod.currentStock = cleanNum(prod.currentStock - qty);
-      prod.recoveredRevenue = cleanNum((prod.recoveredRevenue || 0) + totalRevenue);
-      const profit = totalRevenue - totalCostCalculated;
-      const actualUnitPrice = totalRevenue / qty;
-      const marginPercent = totalRevenue > 0 ? ((profit / totalRevenue) * 100).toFixed(1) : 0;
       openDailySalesMap[date] = true;
-      db.sales.push({ id: 'S_' + Date.now(), date, productId, qty, totalRevenue, actualUnitPrice, totalCost: totalCostCalculated, profit, marginPercent });
-      saveDB();
+      db.sales.push({ id: 'S_' + Date.now(), date, productId, qty, totalRevenue });
+      saveDB(`Đã bán ${formatNum(qty)} ${prod.unit} ${prod.name}`);
       renderSales();
       safeIcons();
     }
 
-    function deleteSale(saleId) {
-      if (confirm("Bạn muốn xóa đơn bán này?")) {
-        const sale = db.sales.find(s => s && s.id === saleId);
-        if (sale) {
-          const prod = db.products.find(p => p && p.id === sale.productId);
-          if (prod) {
-            prod.currentStock = cleanNum(prod.currentStock + sale.qty);
-            prod.recoveredRevenue = cleanNum(Math.max(0, (prod.recoveredRevenue || 0) - sale.totalRevenue));
-          }
-          db.sales = db.sales.filter(s => s && s.id !== saleId);
-          saveDB();
-          renderSales();
-          safeIcons();
-        }
+    function deleteSale(id) {
+      if (confirm('Xóa đơn bán này? Tồn kho sẽ được hoàn lại tự động.')) {
+        db.sales = db.sales.filter(s => s.id !== id);
+        saveDB('Đã xóa đơn bán');
+        renderSales();
+        safeIcons();
       }
     }
 
-    // 3. GIVEAWAYS TAB
+    // ===================== 3. GIVEAWAYS TAB =====================
     function calcGiveawayPreview() {
       const pId = document.getElementById('g-product-id').value;
       const qty = cleanNum(document.getElementById('g-qty').value);
-      const giftVal = cleanNum(document.getElementById('g-value').value);
-      const prod = db.products.find(p => p && p.id === pId);
-      let estimatedCost = 0;
-      if (prod && cleanNum(prod.originalStock || prod.currentStock) > 0) {
-        estimatedCost = qty * (cleanNum(prod.totalCost) / cleanNum(prod.originalStock || prod.currentStock));
-      }
-      const unitGiftPrice = qty > 0 ? giftVal / qty : 0;
+      const val = cleanNum(document.getElementById('g-value').value);
+      const prod = db.products.find(p => p.id === pId);
+      const unitCost = prod && prod.originalStock > 0 ? prod.totalCost / prod.originalStock : 0;
       const costEl = document.getElementById('g-cost-preview');
-      const unitPriceEl = document.getElementById('g-unit-price-preview');
-      if (costEl) costEl.innerText = formatMoney(estimatedCost);
-      if (unitPriceEl) unitPriceEl.innerText = formatMoney(unitGiftPrice) + ' / đvt';
-    }
-
-    function editGiveawayValue(giveawayId) {
-      const giveaway = db.giveaways.find(g => g && g.id === giveawayId);
-      if (!giveaway) return;
-      const currentVal = hasExplicitGiveawayValue(giveaway) ? cleanNum(giveaway.giftValue) : Math.round(cleanNum(giveaway.costValue));
-      const input = prompt("Nhập giá tiền của mặt hàng biếu tặng (VND):", currentVal);
-      if (input === null) return;
-      const parsed = cleanNum(input);
-      if (isNaN(parsed) || parsed < 0) { alert("Giá tiền không hợp lệ!"); return; }
-      giveaway.giftValue = parsed;
-      saveDB();
-      renderGiveaways();
-      safeIcons();
+      const unitEl = document.getElementById('g-unit-price-preview');
+      if (costEl) costEl.innerText = formatMoneyShort(qty * unitCost);
+      if (unitEl) unitEl.innerText = formatMoneyShort(qty > 0 ? val / qty : 0) + (prod ? '/' + prod.unit : '');
     }
 
     function renderGiveaways() {
       const container = document.getElementById('app-content');
-      let availableProducts = db.products.filter(p => p && cleanNum(p.currentStock) > 0);
-      let productOptions = buildGroupedProductOptions(availableProducts);
+      const available = db.products.filter(p => cleanNum(p.currentStock) > 0);
 
       let html = `
-        <div class="bg-white rounded-2xl p-4 shadow-sm mb-6 border border-slate-100">
-          <h2 class="text-base font-semibold mb-3 flex items-center text-slate-800">
-            <i data-lucide="gift" class="w-5 h-5 mr-2 text-ios-pink"></i> Ghi nhận biếu tặng
+        <div class="bg-white rounded-2xl p-4 shadow-sm mb-5 border border-slate-100">
+          <h2 class="text-sm font-bold mb-3 flex items-center text-slate-800">
+            <i data-lucide="gift" class="w-4 h-4 mr-2 text-ios-pink"></i> Ghi nhận biếu tặng
           </h2>
-          <form onsubmit="handleAddGiveaway(event)" class="space-y-3">
+          <form onsubmit="handleAddGiveaway(event)" class="space-y-2.5">
             <div>
-              <label class="block text-xs text-slate-500 mb-1">Chọn Sản Phẩm Biếu (Tồn kho &gt; 0)</label>
-              <select id="g-product-id" onchange="calcGiveawayPreview()" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
-                <option value="">-- Chọn đợt nhập sản phẩm --</option>
-                ${productOptions}
+              <label class="block text-[11px] text-slate-500 mb-1">Chọn sản phẩm & đợt nhập (còn tồn)</label>
+              <select id="g-product-id" onchange="calcGiveawayPreview()" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-pink">
+                <option value="">-- Chọn đợt nhập --</option>
+                ${buildGroupedProductOptions(available)}
               </select>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
-                <label class="block text-xs text-slate-500 mb-1">Ngày biếu</label>
-                <input type="date" id="g-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                <label class="block text-[11px] text-slate-500 mb-1">Ngày biếu</label>
+                <input type="date" id="g-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
               </div>
               <div>
-                <label class="block text-xs text-slate-500 mb-1">Số lượng biếu</label>
-                <input type="number" step="any" id="g-qty" oninput="calcGiveawayPreview()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                <div class="flex justify-between items-center mb-1">
+                  <label class="text-[11px] text-slate-500">Số lượng biếu</label>
+                  <button type="button" onclick="fillRemainingStock('g-product-id','g-qty',calcGiveawayPreview)" class="text-[10px] font-bold text-ios-pink">Hết tồn</button>
+                </div>
+                <input type="number" step="any" id="g-qty" oninput="calcGiveawayPreview()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
               </div>
             </div>
             <div>
-              <label class="block text-xs text-slate-500 mb-1">Giá tiền mặt hàng biếu tặng (VND)</label>
+              <label class="block text-[11px] text-slate-500 mb-1">Giá tiền mặt hàng biếu tặng (VND)</label>
               <input type="number" min="0" id="g-value" oninput="calcGiveawayPreview()" required placeholder="Nhập giá trị quy đổi (VND)..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-pink">
             </div>
-            <div class="bg-pink-50/70 rounded-xl p-3 grid grid-cols-2 gap-2 border border-pink-100 text-xs">
-              <div>
-                <span class="text-slate-500 block">Giá vốn ước tính:</span>
-                <span id="g-cost-preview" class="font-bold text-slate-800">0 đ</span>
-              </div>
-              <div>
-                <span class="text-slate-500 block">Đơn giá biếu / ĐVT:</span>
-                <span id="g-unit-price-preview" class="font-bold text-ios-pink">0 đ</span>
-              </div>
+            <div class="bg-pink-50/70 rounded-xl p-2.5 grid grid-cols-2 gap-2 border border-pink-100 text-xs">
+              <div><span class="text-slate-500 block text-[10px]">Giá vốn ước tính:</span><span id="g-cost-preview" class="font-bold text-slate-800">0đ</span></div>
+              <div><span class="text-slate-500 block text-[10px]">Đơn giá biếu:</span><span id="g-unit-price-preview" class="font-bold text-ios-pink">0đ</span></div>
             </div>
             <div>
-              <label class="block text-xs text-slate-500 mb-1">Ghi chú (Biếu ai / Địa điểm)</label>
-              <input type="text" id="g-note" placeholder="VD: Bà, Nhà ăn số 2..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+              <label class="block text-[11px] text-slate-500 mb-1">Ghi chú (Biếu ai / Địa điểm)</label>
+              <input type="text" id="g-note" placeholder="VD: Bà, Nhà ăn số 2..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
             </div>
-            <button type="submit" class="w-full bg-ios-pink text-white font-medium py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">Xác Nhận Biếu Tặng</button>
+            <button type="submit" class="w-full bg-ios-pink text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
+              Xác Nhận Biếu Tặng
+            </button>
           </form>
         </div>
-        <div class="space-y-3"><h2 class="text-sm font-semibold text-slate-500 px-1">Lịch sử biếu tặng</h2>
+
+        <div class="space-y-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wide text-slate-400 px-1">Lịch sử biếu tặng</h2>
       `;
 
-      const validGiveaways = db.giveaways.filter(g => g && db.products.some(p => p && p.id === g.productId));
-      if (validGiveaways.length === 0) {
-        html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200"><i data-lucide="heart-handshake" class="w-10 h-10 mx-auto mb-2 opacity-50"></i><p class="text-sm">Chưa có lịch sử biếu tặng nào</p></div>`;
+      const valid = db.giveaways.filter(g => db.products.some(p => p.id === g.productId));
+      if (valid.length === 0) {
+        html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Chưa có lịch sử biếu tặng nào</div>`;
       } else {
-        [...validGiveaways].reverse().forEach(g => {
-          const prod = db.products.find(p => p && p.id === g.productId);
-          const giftVal = getGiveawayValue(g);
+        [...valid].reverse().forEach(g => {
+          const p = db.products.find(x => x.id === g.productId);
+          const val = getGiveawayValue(g);
           const hasVal = hasExplicitGiveawayValue(g);
           html += `
-            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex justify-between items-start gap-2">
-              <div>
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex justify-between items-start gap-2">
+              <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="font-bold text-slate-900 text-sm">${escapeHtml(prod ? prod.name : 'Sản phẩm')} (${escapeHtml(prod ? (prod.batchName || 'Đợt 1') : '')})</span>
-                  ${prod ? renderCategoryBadge(getProductCategory(prod)) : ''}
+                  <span class="font-bold text-slate-900 text-xs">${escapeHtml(p ? p.name : 'Sản phẩm')} (${escapeHtml(p ? p.batchName : '')})</span>
+                  ${p ? renderCatBadge(getProductCategory(p)) : ''}
                 </div>
-                <p class="text-[11px] text-slate-400 mt-0.5">${formatDateDisplay(g.date)}</p>
-                <p class="text-xs text-slate-600 mt-1 font-medium">Đã biếu: <b class="text-ios-pink">${formatNum(g.qty)} ${escapeHtml(prod ? prod.unit : '')}</b></p>
-                ${g.note ? `<p class="text-[11px] text-slate-400 mt-0.5">📝 Biếu: <b>${escapeHtml(g.note)}</b></p>` : ''}
+                <p class="text-[11px] text-slate-400 mt-0.5">${formatDateShort(g.date)} • SL: <b class="text-ios-pink">${formatNum(g.qty)} ${escapeHtml(p ? p.unit : '')}</b></p>
+                ${g.note ? `<p class="text-[11px] text-slate-500 mt-0.5">📝 ${escapeHtml(g.note)}</p>` : ''}
               </div>
-              <div class="text-right flex flex-col items-end gap-1.5 shrink-0">
-                <span class="text-xs font-bold bg-pink-50 text-ios-pink px-2.5 py-1 rounded-full border border-pink-100">Giá trị: ${formatMoney(giftVal)}</span>
-                ${!hasVal ? `<span class="text-[10px] text-amber-600 font-semibold">Chưa nhập giá tiền</span>` : ''}
-                <span class="text-[11px] text-slate-400">Vốn: ${formatMoney(g.costValue)}</span>
-                <div class="flex items-center gap-1 mt-0.5">
-                  <button onclick="editGiveawayValue('${escapeHtml(g.id)}')" class="text-slate-400 hover:text-ios-blue p-1" title="Sửa giá tiền biếu tặng"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                  <button onclick="deleteGiveaway('${escapeHtml(g.id)}')" class="text-slate-300 hover:text-ios-red p-1" title="Xóa lượt biếu"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              <div class="text-right flex flex-col items-end gap-1 shrink-0">
+                <span class="text-xs font-bold bg-pink-50 text-ios-pink px-2 py-0.5 rounded-full border border-pink-100">${formatMoneyShort(val)}</span>
+                ${!hasVal ? `<span class="text-[10px] text-amber-600 font-semibold">Chưa nhập giá</span>` : ''}
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[10px] text-slate-400">Vốn: ${formatMoneyShort(g.costValue)}</span>
+                  <button onclick="openEditGiveawayModal('${escapeHtml(g.id)}')" class="text-slate-400 hover:text-ios-blue p-0.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button onclick="deleteGiveaway('${escapeHtml(g.id)}')" class="text-slate-300 hover:text-ios-red p-0.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                 </div>
               </div>
             </div>
@@ -1025,93 +1672,91 @@
       const qty = cleanNum(document.getElementById('g-qty').value);
       const giftValue = cleanNum(document.getElementById('g-value').value);
       const note = document.getElementById('g-note').value.trim();
-      const prod = db.products.find(p => p && p.id === productId);
-      if (!prod) { alert("Vui lòng chọn sản phẩm!"); return; }
-      if (qty <= 0) { alert("Số lượng biếu phải lớn hơn 0!"); return; }
-      if (giftValue < 0) { alert("Giá tiền biếu tặng không hợp lệ!"); return; }
-      if (qty > cleanNum(prod.currentStock) && !confirm("Số lượng biếu vượt quá tồn kho. Tiếp tục?")) return;
+      const prod = db.products.find(p => p.id === productId);
+      if (!prod) { alert('Vui lòng chọn sản phẩm!'); return; }
+      if (qty <= 0) { alert('Số lượng biếu phải lớn hơn 0!'); return; }
+      if (qty > cleanNum(prod.currentStock) && !confirm('Số lượng biếu vượt quá tồn kho. Tiếp tục?')) return;
 
-      let unitCost = cleanNum(prod.totalCost) / cleanNum(prod.originalStock || prod.currentStock);
-      prod.currentStock = cleanNum(prod.currentStock - qty);
-      db.giveaways.push({ id: 'G_' + Date.now(), date, productId, qty, note, costValue: qty * unitCost, giftValue });
-      saveDB();
+      db.giveaways.push({ id: 'G_' + Date.now(), date, productId, qty, note, giftValue });
+      saveDB(`Đã ghi biếu ${formatNum(qty)} ${prod.unit} ${prod.name}`);
       renderGiveaways();
       safeIcons();
     }
 
-    function deleteGiveaway(giveawayId) {
-      if (confirm("Bạn muốn xóa lượt biếu này?")) {
-        const giveaway = db.giveaways.find(g => g && g.id === giveawayId);
-        if (giveaway) {
-          const prod = db.products.find(p => p && p.id === giveaway.productId);
-          if (prod) prod.currentStock = cleanNum(prod.currentStock + giveaway.qty);
-          db.giveaways = db.giveaways.filter(g => g && g.id !== giveawayId);
-          saveDB();
-          renderGiveaways();
-          safeIcons();
-        }
+    function deleteGiveaway(id) {
+      if (confirm('Xóa lượt biếu tặng này?')) {
+        db.giveaways = db.giveaways.filter(g => g.id !== id);
+        saveDB('Đã xóa lượt biếu');
+        renderGiveaways();
+        safeIcons();
       }
     }
 
-    // 4. DAMAGED TAB
+    // ===================== 4. DAMAGED TAB =====================
     function renderDamaged() {
       const container = document.getElementById('app-content');
-      let availableProducts = db.products.filter(p => p && cleanNum(p.currentStock) > 0);
-      let productOptions = buildGroupedProductOptions(availableProducts);
+      const available = db.products.filter(p => cleanNum(p.currentStock) > 0);
 
       let html = `
-        <div class="bg-white rounded-2xl p-4 shadow-sm mb-6 border border-slate-100">
-          <h2 class="text-base font-semibold mb-3 flex items-center text-slate-800">
-            <i data-lucide="alert-triangle" class="w-5 h-5 mr-2 text-ios-orange"></i> Ghi nhận Hư hỏng / Hao hụt
+        <div class="bg-white rounded-2xl p-4 shadow-sm mb-5 border border-slate-100">
+          <h2 class="text-sm font-bold mb-3 flex items-center text-slate-800">
+            <i data-lucide="alert-triangle" class="w-4 h-4 mr-2 text-ios-orange"></i> Ghi nhận Hư hỏng / Hao hụt
           </h2>
-          <form onsubmit="handleAddDamaged(event)" class="space-y-3">
+          <form onsubmit="handleAddDamaged(event)" class="space-y-2.5">
             <div>
-              <label class="block text-xs text-slate-500 mb-1">Chọn Sản Phẩm Hư Hỏng (Tồn kho &gt; 0)</label>
-              <select id="d-product-id" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
-                <option value="">-- Chọn đợt nhập sản phẩm --</option>
-                ${productOptions}
+              <label class="block text-[11px] text-slate-500 mb-1">Chọn sản phẩm & đợt nhập (còn tồn)</label>
+              <select id="d-product-id" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-orange">
+                <option value="">-- Chọn đợt nhập --</option>
+                ${buildGroupedProductOptions(available)}
               </select>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
-                <label class="block text-xs text-slate-500 mb-1">Ngày hư hỏng</label>
-                <input type="date" id="d-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                <label class="block text-[11px] text-slate-500 mb-1">Ngày hư hỏng</label>
+                <input type="date" id="d-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
               </div>
               <div>
-                <label class="block text-xs text-slate-500 mb-1">Số lượng hỏng</label>
-                <input type="number" step="any" id="d-qty" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                <div class="flex justify-between items-center mb-1">
+                  <label class="text-[11px] text-slate-500">Số lượng hỏng</label>
+                  <button type="button" onclick="fillRemainingStock('d-product-id','d-qty')" class="text-[10px] font-bold text-ios-orange">Hết tồn</button>
+                </div>
+                <input type="number" step="any" id="d-qty" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
               </div>
             </div>
             <div>
-              <label class="block text-xs text-slate-500 mb-1">Nguyên nhân / Ghi chú</label>
-              <input type="text" id="d-note" placeholder="VD: Dập nát vận chuyển..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue">
+              <label class="block text-[11px] text-slate-500 mb-1">Nguyên nhân / Ghi chú</label>
+              <input type="text" id="d-note" placeholder="VD: Dập nát vận chuyển, héo..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
             </div>
-            <button type="submit" class="w-full bg-ios-orange text-white font-medium py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">Xác Nhận Ghi Nhận Hư Hỏng</button>
+            <button type="submit" class="w-full bg-ios-orange text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
+              Xác Nhận Hư Hỏng
+            </button>
           </form>
         </div>
-        <div class="space-y-3"><h2 class="text-sm font-semibold text-slate-500 px-1">Lịch sử hư hỏng & hao hụt</h2>
+
+        <div class="space-y-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wide text-slate-400 px-1">Lịch sử hư hỏng & hao hụt</h2>
       `;
 
-      const validDamaged = db.damaged.filter(d => d && db.products.some(p => p && p.id === d.productId));
-      if (validDamaged.length === 0) {
-        html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200"><i data-lucide="check-circle" class="w-10 h-10 mx-auto mb-2 opacity-50"></i><p class="text-sm">Chưa có ghi nhận hư hỏng nào</p></div>`;
+      const valid = db.damaged.filter(d => db.products.some(p => p.id === d.productId));
+      if (valid.length === 0) {
+        html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Chưa có ghi nhận hư hỏng nào</div>`;
       } else {
-        [...validDamaged].reverse().forEach(d => {
-          const prod = db.products.find(p => p && p.id === d.productId);
+        [...valid].reverse().forEach(d => {
+          const p = db.products.find(x => x.id === d.productId);
           html += `
-            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex justify-between items-center">
-              <div>
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex justify-between items-center gap-2">
+              <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="font-bold text-slate-900 text-sm">${escapeHtml(prod ? prod.name : 'Sản phẩm')} (${escapeHtml(prod ? (prod.batchName || 'Đợt 1') : '')})</span>
-                  ${prod ? renderCategoryBadge(getProductCategory(prod)) : ''}
+                  <span class="font-bold text-slate-900 text-xs">${escapeHtml(p ? p.name : 'Sản phẩm')} (${escapeHtml(p ? p.batchName : '')})</span>
+                  ${p ? renderCatBadge(getProductCategory(p)) : ''}
                 </div>
-                <p class="text-[11px] text-slate-400 mt-0.5">${formatDateDisplay(d.date)}</p>
-                <p class="text-xs text-slate-600 mt-1 font-medium">Đã hỏng: <b class="text-ios-orange">${formatNum(d.qty)} ${escapeHtml(prod ? prod.unit : '')}</b></p>
-                ${d.note ? `<p class="text-[11px] text-slate-400 mt-0.5">⚠️ Lý do: <b>${escapeHtml(d.note)}</b></p>` : ''}
+                <p class="text-[11px] text-slate-400 mt-0.5">${formatDateShort(d.date)} • Hỏng: <b class="text-ios-orange">${formatNum(d.qty)} ${escapeHtml(p ? p.unit : '')}</b></p>
+                ${d.note ? `<p class="text-[11px] text-slate-500 mt-0.5">⚠️ ${escapeHtml(d.note)}</p>` : ''}
               </div>
-              <div class="text-right flex items-center gap-3 shrink-0">
-                <span class="text-xs font-bold bg-orange-50 text-ios-orange px-2.5 py-1 rounded-full">Thất thoát: ${formatMoney(d.costValue)}</span>
-                <button onclick="deleteDamaged('${escapeHtml(d.id)}')" class="text-slate-300 hover:text-ios-red p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-xs font-bold bg-orange-50 text-ios-orange px-2 py-0.5 rounded-full">-${formatMoneyShort(d.costValue)}</span>
+                <button onclick="openEditDamagedModal('${escapeHtml(d.id)}')" class="text-slate-400 hover:text-ios-blue p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                <button onclick="deleteDamaged('${escapeHtml(d.id)}')" class="text-slate-300 hover:text-ios-red p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
               </div>
             </div>
           `;
@@ -1127,329 +1772,310 @@
       const date = document.getElementById('d-date').value;
       const qty = cleanNum(document.getElementById('d-qty').value);
       const note = document.getElementById('d-note').value.trim();
-      const prod = db.products.find(p => p && p.id === productId);
-      if (!prod) { alert("Vui lòng chọn sản phẩm!"); return; }
-      if (qty <= 0) { alert("Số lượng hư hỏng phải lớn hơn 0!"); return; }
-      if (qty > cleanNum(prod.currentStock) && !confirm("Số lượng báo hỏng vượt quá tồn kho. Tiếp tục?")) return;
+      const prod = db.products.find(p => p.id === productId);
+      if (!prod) { alert('Vui lòng chọn sản phẩm!'); return; }
+      if (qty <= 0) { alert('Số lượng hư hỏng phải lớn hơn 0!'); return; }
+      if (qty > cleanNum(prod.currentStock) && !confirm('Số lượng báo hỏng vượt quá tồn kho. Tiếp tục?')) return;
 
-      let unitCost = cleanNum(prod.totalCost) / cleanNum(prod.originalStock || prod.currentStock);
-      prod.currentStock = cleanNum(prod.currentStock - qty);
-      db.damaged.push({ id: 'D_' + Date.now(), date, productId, qty, note, costValue: qty * unitCost });
-      saveDB();
+      db.damaged.push({ id: 'D_' + Date.now(), date, productId, qty, note });
+      saveDB(`Đã ghi hỏng ${formatNum(qty)} ${prod.unit} ${prod.name}`);
       renderDamaged();
       safeIcons();
     }
 
-    function deleteDamaged(damagedId) {
-      if (confirm("Bạn muốn xóa ghi nhận hư hỏng này?")) {
-        const damagedItem = db.damaged.find(d => d && d.id === damagedId);
-        if (damagedItem) {
-          const prod = db.products.find(p => p && p.id === damagedItem.productId);
-          if (prod) prod.currentStock = cleanNum(prod.currentStock + damagedItem.qty);
-          db.damaged = db.damaged.filter(d => d && d.id !== damagedId);
-          saveDB();
-          renderDamaged();
-          safeIcons();
-        }
+    function deleteDamaged(id) {
+      if (confirm('Xóa ghi nhận hư hỏng này?')) {
+        db.damaged = db.damaged.filter(d => d.id !== id);
+        saveDB('Đã xóa ghi nhận hư hỏng');
+        renderDamaged();
+        safeIcons();
       }
     }
 
-    // 5. REPORTS TAB
-    function renderReports() {
+    // ===================== 5. REPORTS TAB =====================
+    function setReportMode(mode) { reportMode = mode; renderReports(); safeIcons(); }
+    function changeReportMonth(val) { selectedReportMonth = val; renderReports(); safeIcons(); }
+    function setReportFilterCat(cat) { reportFilterCat = cat; renderReports(); safeIcons(); }
+    function setReportFilterStatus(st) { reportFilterStatus = st; renderReports(); safeIcons(); }
+    function onReportSearch(val) { reportSearch = val; renderReports(true); safeIcons(); }
+
+    function renderCategorySummaryCards(stats, subtitle) {
+      return `
+        <div class="grid grid-cols-2 gap-2.5">
+          ${CATEGORY_ORDER.map(ck => {
+            const ci = CATEGORIES[ck];
+            const st = stats[ck];
+            const isPos = st.net >= 0;
+            return `
+              <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 space-y-2">
+                <div class="flex justify-between items-center border-b border-slate-100 pb-1.5">
+                  <span class="font-black text-xs text-slate-900">${ci.emoji} ${ci.label}</span>
+                  <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full ${isPos ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}">${isPos ? 'Lãi' : 'Âm'}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] text-slate-400 block">${subtitle}</span>
+                  <p class="text-lg font-black leading-tight ${isPos ? 'text-emerald-600' : 'text-ios-red'}">${st.net > 0 ? '+' : ''}${formatMoneyShort(st.net)}</p>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-2 space-y-0.5 text-[10px] text-slate-600">
+                  <div class="flex justify-between"><span>Vốn:</span><b class="text-slate-800">${formatMoneyShort(st.importCost)}</b></div>
+                  <div class="flex justify-between"><span>Bán:</span><b class="text-ios-blue">${formatMoneyShort(st.salesRev)}</b></div>
+                  <div class="flex justify-between"><span>Biếu:</span><b class="text-ios-pink">${formatMoneyShort(st.giftVal)}</b></div>
+                  ${st.extraLine || ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderReports(keepSearchFocus) {
       const container = document.getElementById('app-content');
-      let availableMonths = new Set();
-      db.sales.forEach(s => { const d = normalizeDateStr(s && s.date); if (d.length >= 7) availableMonths.add(d.substring(0, 7)); });
-      db.imports.forEach(i => { const d = normalizeDateStr(i && i.date); if (d.length >= 7) availableMonths.add(d.substring(0, 7)); });
-      db.giveaways.forEach(g => { const d = normalizeDateStr(g && g.date); if (d.length >= 7) availableMonths.add(d.substring(0, 7)); });
-      let sortedMonths = Array.from(availableMonths).sort().reverse();
 
-      const currentMonthStr = getTodayString().substring(0, 7);
-      if (!selectedReportMonth) selectedReportMonth = sortedMonths.length > 0 ? sortedMonths[0] : currentMonthStr;
+      // Danh sách các tháng có dữ liệu
+      const monthsSet = new Set();
+      db.imports.forEach(i => { const d = normalizeDateStr(i.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
+      db.sales.forEach(s => { const d = normalizeDateStr(s.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
+      db.giveaways.forEach(g => { const d = normalizeDateStr(g.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
+      const sortedMonths = Array.from(monthsSet).sort().reverse();
 
-      const isAllTime = selectedReportMonth === 'ALL';
-      const matchMonth = (dateVal) => {
-        if (isAllTime || !selectedReportMonth) return true;
-        return normalizeDateStr(dateVal).startsWith(selectedReportMonth);
-      };
+      if (reportMode === 'monthly' && selectedReportMonth === 'ALL') {
+        selectedReportMonth = sortedMonths[0] || getTodayString().substring(0, 7);
+      }
 
-      const filteredImports = db.imports.filter(i => i && matchMonth(i.date));
-      const filteredSales = db.sales.filter(s => s && db.products.some(p => p && p.id === s.productId) && matchMonth(s.date));
-      const filteredGiveaways = db.giveaways.filter(g => g && db.products.some(p => p && p.id === g.productId) && matchMonth(g.date));
-
-      const stats = {
-        total: { importCost: 0, salesRev: 0, giftVal: 0, totalReturn: 0, net: 0 },
-        nong_san: { importCost: 0, salesRev: 0, giftVal: 0, totalReturn: 0, net: 0 },
-        rau_cu: { importCost: 0, salesRev: 0, giftVal: 0, totalReturn: 0, net: 0 }
-      };
-
-      filteredImports.forEach(i => {
-        const cost = cleanNum(i.totalCost);
-        const cat = getImportCategory(i);
-        stats.total.importCost += cost;
-        stats[cat].importCost += cost;
-      });
-      filteredSales.forEach(s => {
-        const rev = cleanNum(s.totalRevenue);
-        const prod = db.products.find(p => p && p.id === s.productId);
-        const cat = getProductCategory(prod);
-        stats.total.salesRev += rev;
-        stats[cat].salesRev += rev;
-      });
-      filteredGiveaways.forEach(g => {
-        const gv = getGiveawayValue(g);
-        const prod = db.products.find(p => p && p.id === g.productId);
-        const cat = getProductCategory(prod);
-        stats.total.giftVal += gv;
-        stats[cat].giftVal += gv;
-      });
-
-      ['total', 'nong_san', 'rau_cu'].forEach(k => {
-        stats[k].importCost = cleanNum(stats[k].importCost);
-        stats[k].salesRev = cleanNum(stats[k].salesRev);
-        stats[k].giftVal = cleanNum(stats[k].giftVal);
-        stats[k].totalReturn = cleanNum(stats[k].salesRev + stats[k].giftVal);
-        stats[k].net = cleanNum(stats[k].totalReturn - stats[k].importCost);
-      });
-
-      const productIdsInMonth = new Set();
-      filteredImports.forEach(i => productIdsInMonth.add(i.productId));
-      filteredSales.forEach(s => productIdsInMonth.add(s.productId));
-      filteredGiveaways.forEach(g => productIdsInMonth.add(g.productId));
-
-      let monthOptions = `
-        <option value="ALL" ${selectedReportMonth === 'ALL' ? 'selected' : ''}>Tất cả các tháng</option>
+      const monthOptionsHtml = `
+        ${reportMode === 'batches' ? `<option value="ALL" ${selectedReportMonth === 'ALL' ? 'selected' : ''}>Tất cả các đợt</option>` : ''}
         ${sortedMonths.map(m => {
-          let parts = m.split('-');
+          const parts = m.split('-');
           return `<option value="${m}" ${selectedReportMonth === m ? 'selected' : ''}>Tháng ${parts[1]}/${parts[0]}</option>`;
         }).join('')}
       `;
 
-      const periodBadgeText = isAllTime
-        ? 'Tất cả thời gian'
-        : (selectedReportMonth.includes('-') ? `Tháng ${selectedReportMonth.split('-')[1]}/${selectedReportMonth.split('-')[0]}` : selectedReportMonth);
-
       let html = `
-        <div class="bg-white rounded-2xl p-3 shadow-sm mb-4 border border-slate-100 flex items-center justify-between">
+        <!-- Thanh chuyển đổi 2 chế độ báo cáo -->
+        <div class="bg-slate-200/80 p-1 rounded-2xl grid grid-cols-2 gap-1 mb-3">
+          <button onclick="setReportMode('batches')" class="py-2 rounded-xl text-xs font-bold transition-all ${reportMode === 'batches' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">
+            📦 Lãi thực từng Đợt
+          </button>
+          <button onclick="setReportMode('monthly')" class="py-2 rounded-xl text-xs font-bold transition-all ${reportMode === 'monthly' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">
+            📅 Dòng tiền Tháng
+          </button>
+        </div>
+
+        <!-- Chọn kỳ -->
+        <div class="bg-white rounded-2xl p-3 shadow-sm mb-3.5 border border-slate-100 flex items-center justify-between gap-2">
           <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-            <i data-lucide="calendar" class="w-4 h-4 text-ios-blue"></i> Kỳ xem báo cáo:
+            <i data-lucide="calendar" class="w-4 h-4 text-ios-blue"></i>
+            ${reportMode === 'batches' ? 'Lọc đợt theo tháng nhập:' : 'Xem dòng tiền tháng:'}
           </span>
-          <select id="report-month-select" onchange="changeReportMonth(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-ios-blue">
-            ${monthOptions || `<option value="${currentMonthStr}">Tháng hiện tại</option>`}
+          <select onchange="changeReportMonth(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800">
+            ${monthOptionsHtml || `<option value="${getTodayString().substring(0, 7)}">Tháng hiện tại</option>`}
           </select>
         </div>
-
-        <div class="${stats.total.net >= 0 ? 'bg-emerald-600' : 'bg-slate-800'} text-white rounded-2xl p-4 shadow-md mb-4 space-y-2">
-          <div class="flex justify-between items-center border-b border-white/20 pb-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-white/90 flex items-center gap-1.5">
-              <i data-lucide="wallet" class="w-4 h-4"></i> Tổng lãi / lỗ (Bán + Biếu - Vốn)
-            </span>
-            <span class="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">${periodBadgeText}</span>
-          </div>
-          <div>
-            <p class="text-3xl font-black">${stats.total.net > 0 ? '+' : ''}${formatMoney(stats.total.net)}</p>
-            <p class="text-[11px] text-white/85 mt-0.5">
-              ${stats.total.net >= 0
-                ? '🟢 Giá trị bán + biếu tặng đã vượt vốn nhập, kỳ này đang có lãi!'
-                : '🟡 Đang âm vốn (Giá trị bán + biếu tặng chưa bù đủ vốn nhập)'}
-            </p>
-          </div>
-          <div class="bg-white/95 text-slate-800 rounded-xl p-3 space-y-1 mt-2 text-xs">
-            <div class="flex justify-between"><span>Tổng vốn nhập:</span> <b>${formatMoney(stats.total.importCost)}</b></div>
-            <div class="flex justify-between"><span>Giá trị bán hàng:</span> <b class="text-ios-blue font-bold">${formatMoney(stats.total.salesRev)}</b></div>
-            <div class="flex justify-between"><span>Giá trị biếu tặng:</span> <b class="text-ios-pink font-bold">${formatMoney(stats.total.giftVal)}</b></div>
-            <div class="flex justify-between pt-1 mt-1 border-t border-slate-200">
-              <span class="font-semibold">Tổng thu (Bán + Biếu):</span>
-              <b class="text-emerald-700 font-extrabold">${formatMoney(stats.total.totalReturn)}</b>
-            </div>
-          </div>
-        </div>
-
-        <div class="mb-5 space-y-2">
-          <h2 class="text-sm font-semibold text-slate-500 px-1">Thống kê lãi / lỗ theo đầu mục</h2>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            ${CATEGORY_ORDER.map(catKey => {
-              const catInfo = CATEGORIES[catKey];
-              const st = stats[catKey];
-              const isProfit = st.net >= 0;
-              return `
-                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
-                  <div class="flex justify-between items-center border-b border-slate-100 pb-2">
-                    <span class="font-black text-sm text-slate-900">${catInfo.emoji} ${catInfo.label}</span>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${isProfit ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}">
-                      ${isProfit ? '🟢 Có lãi' : '🔴 Đang âm'}
-                    </span>
-                  </div>
-                  <div>
-                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Lãi / Lỗ đầu mục</span>
-                    <p class="text-xl font-black ${isProfit ? 'text-emerald-600' : 'text-ios-red'}">${st.net > 0 ? '+' : ''}${formatMoney(st.net)}</p>
-                  </div>
-                  <div class="bg-slate-50 rounded-xl p-2.5 space-y-1 text-[11px] text-slate-600 border border-slate-100">
-                    <div class="flex justify-between"><span>Vốn nhập:</span> <b class="text-slate-800">${formatMoney(st.importCost)}</b></div>
-                    <div class="flex justify-between"><span>Giá trị bán:</span> <b class="text-ios-blue">${formatMoney(st.salesRev)}</b></div>
-                    <div class="flex justify-between"><span>Giá trị biếu tặng:</span> <b class="text-ios-pink">${formatMoney(st.giftVal)}</b></div>
-                    <div class="flex justify-between pt-1 border-t border-slate-200/70">
-                      <span class="font-semibold text-slate-700">Bán + Biếu:</span>
-                      <b class="text-slate-900">${formatMoney(st.totalReturn)}</b>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-
-        <div class="space-y-4">
-          <h2 class="text-sm font-semibold text-slate-500 px-1">Chi tiết theo từng Đợt nhập</h2>
       `;
 
-      if (db.products.length === 0 || productIdsInMonth.size === 0) {
-        html += `<div class="text-center py-6 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200"><p class="text-xs">Chưa có dữ liệu sản phẩm trong kỳ này</p></div>`;
-      } else {
-        CATEGORY_ORDER.forEach(catKey => {
-          const catInfo = CATEGORIES[catKey];
-          const productsInCat = db.products.filter(p => p && productIdsInMonth.has(p.id) && getProductCategory(p) === catKey);
-          if (productsInCat.length === 0) return;
+      if (reportMode === 'batches') {
+        // ========== CHẾ ĐỘ 1: LÃI THỰC TRỌN ĐỜI TỪNG ĐỢT NHẬP ==========
+        const q = reportSearch.trim().toLowerCase();
+        const batches = db.products.filter(p => {
+          if (selectedReportMonth !== 'ALL' && !normalizeDateStr(p.date).startsWith(selectedReportMonth)) return false;
+          if (reportFilterCat !== 'all' && getProductCategory(p) !== reportFilterCat) return false;
+          const m = getBatchMetrics(p);
+          if (reportFilterStatus === 'active' && m.stock <= 0) return false;
+          if (reportFilterStatus === 'done' && m.stock > 0) return false;
+          if (q && !safeStr(p.name).toLowerCase().includes(q) && !safeStr(p.batchName).toLowerCase().includes(q)) return false;
+          return true;
+        }).sort((a, b) => safeStr(b.date).localeCompare(safeStr(a.date)));
 
-          let reportGrouped = {};
-          productsInCat.forEach(p => {
-            const key = safeStr(p.name || 'Không tên').trim();
-            if (!reportGrouped[key]) reportGrouped[key] = { name: key, unit: p.unit || '', batches: [] };
-            reportGrouped[key].batches.push(p);
+        // Tính tổng chuẩn khớp 100% với các đợt đang hiển thị (theo kỳ tháng nhập, không bị ảnh hưởng lọc nhỏ? Hoặc tính theo tháng nhập)
+        const batchesForPeriod = db.products.filter(p => selectedReportMonth === 'ALL' || normalizeDateStr(p.date).startsWith(selectedReportMonth));
+        const stats = {
+          total: { importCost: 0, salesRev: 0, giftVal: 0, totalReturn: 0, net: 0, count: 0 },
+          nong_san: { importCost: 0, salesRev: 0, giftVal: 0, totalReturn: 0, net: 0, count: 0 },
+          rau_cu: { importCost: 0, salesRev: 0, giftVal: 0, totalReturn: 0, net: 0, count: 0 }
+        };
+
+        batchesForPeriod.forEach(p => {
+          const m = getBatchMetrics(p);
+          const ck = getProductCategory(p);
+          [stats.total, stats[ck]].forEach(st => {
+            st.importCost = cleanNum(st.importCost + m.importCost);
+            st.salesRev = cleanNum(st.salesRev + m.salesRev);
+            st.giftVal = cleanNum(st.giftVal + m.giveVal);
+            st.totalReturn = cleanNum(st.totalReturn + m.totalReturn);
+            st.net = cleanNum(st.totalReturn - st.importCost);
+            st.count += 1;
           });
+        });
 
-          html += `
-            <div class="space-y-3">
-              <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${catInfo.headerClass}">
-                <span class="text-xs font-black">${catInfo.emoji} Chi tiết ${catInfo.label}</span>
-                <span class="text-[11px] font-bold">${Object.keys(reportGrouped).length} mặt hàng</span>
+        const periodLabel = selectedReportMonth === 'ALL'
+          ? `Tất cả (${stats.total.count} đợt)`
+          : `Nhập T${selectedReportMonth.split('-')[1]}/${selectedReportMonth.split('-')[0]} (${stats.total.count} đợt)`;
+
+        html += `
+          <!-- Thẻ tổng lãi thực các đợt -->
+          <div class="${stats.total.net >= 0 ? 'bg-emerald-600' : 'bg-slate-800'} text-white rounded-2xl p-4 shadow-md mb-3.5 space-y-2">
+            <div class="flex justify-between items-center border-b border-white/20 pb-2">
+              <span class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5">
+                <i data-lucide="wallet" class="w-4 h-4"></i> Tổng lãi/lỗ các đợt
+              </span>
+              <span class="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">${periodLabel}</span>
+            </div>
+            <div>
+              <p class="text-3xl font-black">${stats.total.net > 0 ? '+' : ''}${formatMoney(stats.total.net)}</p>
+              <p class="text-[11px] text-white/85 mt-0.5">Tính trọn đời từng đợt nhập: (Giá trị bán + Giá trị biếu) - Vốn nhập</p>
+            </div>
+            <div class="bg-white/95 text-slate-800 rounded-xl p-3 space-y-1 text-xs">
+              <div class="flex justify-between"><span>Tổng vốn nhập:</span><b>${formatMoney(stats.total.importCost)}</b></div>
+              <div class="flex justify-between"><span>Tổng giá trị bán:</span><b class="text-ios-blue">${formatMoney(stats.total.salesRev)}</b></div>
+              <div class="flex justify-between"><span>Tổng giá trị biếu tặng:</span><b class="text-ios-pink">${formatMoney(stats.total.giftVal)}</b></div>
+              <div class="flex justify-between pt-1 border-t border-slate-200 font-bold">
+                <span>Tổng thu (Bán + Biếu):</span><span class="text-emerald-700">${formatMoney(stats.total.totalReturn)}</span>
               </div>
-          `;
+            </div>
+          </div>
 
-          Object.keys(reportGrouped).forEach(prodName => {
-            const group = reportGrouped[prodName];
+          <!-- Thống kê riêng Nông sản & Rau củ -->
+          <div class="mb-4">
+            ${renderCategorySummaryCards(stats, 'Lãi / Lỗ trọn đời đợt')}
+          </div>
+
+          <!-- Bộ lọc danh sách đợt -->
+          <div class="space-y-2 mb-3">
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="r-search-input" value="${escapeHtml(reportSearch)}" oninput="onReportSearch(this.value)" placeholder="Tìm tên mặt hàng, số đợt..." class="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs">
+            </div>
+            <div class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
+              <div class="flex gap-1">
+                <button onclick="setReportFilterCat('all')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap ${reportFilterCat === 'all' ? 'bg-ios-blue text-white border-ios-blue' : 'bg-white text-slate-600 border-slate-200'}">Tất cả</button>
+                <button onclick="setReportFilterCat('nong_san')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap ${reportFilterCat === 'nong_san' ? CATEGORIES.nong_san.activeBtn : 'bg-white text-amber-700 border-amber-200'}">🌾 Nông sản</button>
+                <button onclick="setReportFilterCat('rau_cu')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap ${reportFilterCat === 'rau_cu' ? CATEGORIES.rau_cu.activeBtn : 'bg-white text-emerald-700 border-emerald-200'}">🥬 Rau củ</button>
+              </div>
+              <div class="flex gap-1">
+                <button onclick="setReportFilterStatus('all')" class="px-2 py-1.5 rounded-xl text-[10px] font-bold border whitespace-nowrap ${reportFilterStatus === 'all' ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}">Mọi đợt</button>
+                <button onclick="setReportFilterStatus('active')" class="px-2 py-1.5 rounded-xl text-[10px] font-bold border whitespace-nowrap ${reportFilterStatus === 'active' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-500 border-slate-200'}">Đang bán</button>
+                <button onclick="setReportFilterStatus('done')" class="px-2 py-1.5 rounded-xl text-[10px] font-bold border whitespace-nowrap ${reportFilterStatus === 'done' ? 'bg-slate-600 text-white border-slate-600' : 'bg-white text-slate-500 border-slate-200'}">Đã hết</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Chi tiết từng đợt nhập chia theo Nông sản & Rau củ -->
+          <div class="space-y-4">
+        `;
+
+        if (batches.length === 0) {
+          html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Không có đợt nhập nào phù hợp</div>`;
+        } else {
+          const catsToShow = reportFilterCat === 'all' ? CATEGORY_ORDER : [reportFilterCat];
+          catsToShow.forEach(ck => {
+            const ci = CATEGORIES[ck];
+            const list = batches.filter(p => getProductCategory(p) === ck);
+            if (list.length === 0) return;
             html += `
-              <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
-                <div class="border-b border-slate-100 pb-2 flex justify-between items-center">
-                  <div class="flex items-center gap-2">
-                    <span class="font-black text-slate-900 text-base">${escapeHtml(group.name)}</span>
-                    ${renderCategoryBadge(catKey)}
-                  </div>
-                  <span class="text-xs text-slate-500 font-bold bg-slate-100 px-2 py-0.5 rounded-md">${group.batches.length} đợt nhập</span>
+              <div class="space-y-2">
+                <div class="flex justify-between items-center px-3 py-1.5 rounded-xl border text-xs font-black ${ci.header}">
+                  <span>${ci.emoji} ${ci.label}</span>
+                  <span>${list.length} đợt nhập</span>
                 </div>
                 <div class="space-y-2.5">
-                  ${group.batches.map(p => {
-                    let totalCostP = cleanNum(p.totalCost);
-                    let stock = cleanNum(p.currentStock);
-                    let original = cleanNum(p.originalStock || stock);
-                    let salesForBatch = db.sales.filter(s => s && s.productId === p.id);
-                    let totalSoldP = salesForBatch.length > 0
-                      ? cleanNum(salesForBatch.reduce((acc, s) => acc + cleanNum(s.totalRevenue), 0))
-                      : cleanNum(p.recoveredRevenue);
-
-                    let giveawaysForBatch = db.giveaways.filter(g => g && g.productId === p.id);
-                    let totalGiveawayQty = 0, totalGiveawayCost = 0, totalGiveawayVal = 0;
-                    giveawaysForBatch.forEach(g => {
-                      totalGiveawayQty += cleanNum(g.qty);
-                      totalGiveawayCost += cleanNum(g.costValue);
-                      totalGiveawayVal += getGiveawayValue(g);
-                    });
-
-                    let totalCombinedP = cleanNum(totalSoldP + totalGiveawayVal);
-                    let damagedForBatch = db.damaged.filter(d => d && d.productId === p.id);
-                    let totalDamagedQty = 0, totalDamagedCost = 0;
-                    damagedForBatch.forEach(d => {
-                      totalDamagedQty += cleanNum(d.qty);
-                      totalDamagedCost += cleanNum(d.costValue);
-                    });
-
-                    let badgeClass = '', badgeText = '', profitValText = '';
-                    if (totalCostP === 0 && totalCombinedP > 0) {
-                      badgeClass = 'text-emerald-700 bg-emerald-50 border-emerald-200';
-                      badgeText = '🟢 LÃI THUẦN';
-                      profitValText = `<p class="text-emerald-600 font-bold">+${formatMoney(totalCombinedP)}</p>`;
-                    } else if (totalCombinedP >= totalCostP) {
-                      badgeClass = 'text-emerald-700 bg-emerald-50 border-emerald-200';
-                      badgeText = '🟢 ĐÃ HÒA VỐN & CÓ LÃI';
-                      profitValText = `<p class="text-emerald-600 font-bold">+${formatMoney(totalCombinedP - totalCostP)}</p>`;
-                    } else if (stock === 0) {
-                      badgeClass = 'text-red-700 bg-red-50 border-red-200';
-                      badgeText = '🔴 LỖ HÀNG';
-                      profitValText = `<p class="text-red-600 font-bold">-${formatMoney(totalCostP - totalCombinedP)}</p>`;
-                    } else {
-                      let percent = totalCostP > 0 ? Math.min(Math.round((totalCombinedP / totalCostP) * 100), 100) : 0;
-                      let remaining = Math.max(totalCostP - totalCombinedP, 0);
-                      badgeClass = 'text-amber-700 bg-amber-50 border-amber-200';
-                      badgeText = `🟡 Đang hoàn vốn (${percent}%)`;
-                      profitValText = `<p class="text-[11px] text-slate-500">Bán + Biếu: ${formatMoney(totalCombinedP)}</p><p class="text-amber-600 font-extrabold text-xs mt-0.5">Cần thêm: ${formatMoney(remaining)}</p>`;
-                    }
-
-                    let hasExtraInfo = totalGiveawayQty > 0 || totalDamagedQty > 0;
-                    return `
-                      <div class="bg-slate-50/80 rounded-xl p-3 border border-slate-100 text-xs space-y-2">
-                        <div class="flex justify-between items-center">
-                          <span class="font-bold text-slate-800 text-xs">➔ ${escapeHtml(p.batchName || 'Đợt 1')}</span>
-                          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">${badgeText}</span>
-                        </div>
-                        <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1 border-t border-slate-200/50">
-                          <div>
-                            <p>Nhập: <b class="text-slate-800">${formatNum(original)} ${escapeHtml(p.unit)}</b> | Tồn: <b class="text-slate-800">${formatNum(stock)} ${escapeHtml(p.unit)}</b></p>
-                            <p>Vốn đợt này: <b class="text-slate-800">${formatMoney(totalCostP)}</b></p>
-                            <p>Đã bán: <b class="text-ios-blue">${formatMoney(totalSoldP)}</b></p>
-                          </div>
-                          <div class="text-right flex flex-col justify-center">
-                            <span class="text-[10px] text-slate-400 block">Trạng thái đợt:</span>
-                            ${profitValText}
-                          </div>
-                        </div>
-                        ${hasExtraInfo ? `
-                          <div class="pt-1.5 border-t border-dashed border-slate-200/80 text-[10px] space-y-1 text-slate-500 bg-white/60 p-2 rounded-lg">
-                            ${totalGiveawayQty > 0 ? `
-                              <div class="flex justify-between items-center flex-wrap gap-1">
-                                <span>🎁 Biếu tặng: <b>${formatNum(totalGiveawayQty)} ${escapeHtml(p.unit)}</b></span>
-                                <div class="flex items-center gap-1.5">
-                                  <span class="text-ios-pink font-bold bg-pink-50 px-1.5 py-0.5 rounded">Giá trị: ${formatMoney(totalGiveawayVal)}</span>
-                                  <span class="text-slate-400">(Vốn: ${formatMoney(totalGiveawayCost)})</span>
-                                </div>
-                              </div>
-                            ` : ''}
-                            ${totalDamagedQty > 0 ? `
-                              <div class="flex justify-between items-center">
-                                <span>⚠️ Hư hỏng/Hao hụt: <b>${formatNum(totalDamagedQty)} ${escapeHtml(p.unit)}</b></span>
-                                <span class="text-ios-orange font-semibold bg-orange-50 px-1.5 py-0.5 rounded">Vốn hỏng: ${formatMoney(totalDamagedCost)}</span>
-                              </div>
-                            ` : ''}
-                          </div>
-                        ` : ''}
-                      </div>
-                    `;
-                  }).join('')}
+                  ${list.map(p => `<div class="bg-white rounded-2xl p-2 shadow-sm border border-slate-100">${renderBatchCard(p, true)}</div>`).join('')}
                 </div>
               </div>
             `;
           });
-          html += `</div>`;
+        }
+        html += `</div>`;
+      } else {
+        // ========== CHẾ ĐỘ 2: DÒNG TIỀN & LÃI GỘP TRONG THÁNG ==========
+        const mKey = selectedReportMonth;
+        const mImports = db.imports.filter(i => normalizeDateStr(i.date).startsWith(mKey));
+        const mSales = db.sales.filter(s => db.products.some(p => p.id === s.productId) && normalizeDateStr(s.date).startsWith(mKey));
+        const mGiveaways = db.giveaways.filter(g => db.products.some(p => p.id === g.productId) && normalizeDateStr(g.date).startsWith(mKey));
+
+        const stats = {
+          total: { importCost: 0, salesRev: 0, salesCogs: 0, giftVal: 0, totalReturn: 0, net: 0, grossProfit: 0 },
+          nong_san: { importCost: 0, salesRev: 0, salesCogs: 0, giftVal: 0, totalReturn: 0, net: 0, grossProfit: 0 },
+          rau_cu: { importCost: 0, salesRev: 0, salesCogs: 0, giftVal: 0, totalReturn: 0, net: 0, grossProfit: 0 }
+        };
+
+        mImports.forEach(i => {
+          const c = cleanNum(i.totalCost);
+          const ck = getImportCategory(i);
+          stats.total.importCost += c;
+          stats[ck].importCost += c;
         });
+        mSales.forEach(s => {
+          const p = db.products.find(x => x.id === s.productId);
+          const ck = getProductCategory(p);
+          stats.total.salesRev += cleanNum(s.totalRevenue);
+          stats.total.salesCogs += cleanNum(s.totalCost);
+          stats[ck].salesRev += cleanNum(s.totalRevenue);
+          stats[ck].salesCogs += cleanNum(s.totalCost);
+        });
+        mGiveaways.forEach(g => {
+          const p = db.products.find(x => x.id === g.productId);
+          const ck = getProductCategory(p);
+          const gv = getGiveawayValue(g);
+          stats.total.giftVal += gv;
+          stats[ck].giftVal += gv;
+        });
+
+        ['total', 'nong_san', 'rau_cu'].forEach(k => {
+          const st = stats[k];
+          st.totalReturn = cleanNum(st.salesRev + st.giftVal);
+          st.net = cleanNum(st.totalReturn - st.importCost);
+          st.grossProfit = cleanNum(st.salesRev - st.salesCogs);
+          st.extraLine = `<div class="flex justify-between pt-1 border-t border-slate-200/70"><span>Lãi gộp hàng bán:</span><b class="${st.grossProfit >= 0 ? 'text-emerald-600' : 'text-ios-red'}">${formatMoneyShort(st.grossProfit)}</b></div>`;
+        });
+
+        const parts = mKey.split('-');
+        const mLabel = parts.length === 2 ? `Tháng ${parts[1]}/${parts[0]}` : mKey;
+
+        html += `
+          <div class="${stats.total.net >= 0 ? 'bg-emerald-600' : 'bg-slate-800'} text-white rounded-2xl p-4 shadow-md mb-3.5 space-y-2">
+            <div class="flex justify-between items-center border-b border-white/20 pb-2">
+              <span class="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5">
+                <i data-lucide="arrow-left-right" class="w-4 h-4"></i> Dòng tiền ${mLabel}
+              </span>
+              <span class="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">Thu - Chi tháng</span>
+            </div>
+            <div>
+              <p class="text-3xl font-black">${stats.total.net > 0 ? '+' : ''}${formatMoney(stats.total.net)}</p>
+              <p class="text-[11px] text-white/85 mt-0.5">
+                Lãi gộp trên đúng lượng hàng bán trong tháng: <b>${stats.total.grossProfit >= 0 ? '+' : ''}${formatMoney(stats.total.grossProfit)}</b>
+              </p>
+            </div>
+            <div class="bg-white/95 text-slate-800 rounded-xl p-3 space-y-1 text-xs">
+              <div class="flex justify-between"><span>Tiền nhập hàng trong tháng:</span><b>${formatMoney(stats.total.importCost)}</b></div>
+              <div class="flex justify-between"><span>Tiền bán hàng trong tháng:</span><b class="text-ios-blue">${formatMoney(stats.total.salesRev)}</b></div>
+              <div class="flex justify-between"><span>Giá trị biếu tặng trong tháng:</span><b class="text-ios-pink">${formatMoney(stats.total.giftVal)}</b></div>
+              <div class="flex justify-between pt-1 border-t border-slate-200 font-bold">
+                <span>Tổng thu (Bán + Biếu):</span><span class="text-emerald-700">${formatMoney(stats.total.totalReturn)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            ${renderCategorySummaryCards(stats, 'Dòng tiền trong tháng')}
+          </div>
+
+          <div class="bg-blue-50/70 border border-blue-100 rounded-2xl p-3.5 text-[11px] text-slate-600 space-y-1">
+            <p class="font-bold text-slate-800">💡 Mẹo xem báo cáo không bị lệch cuối tháng:</p>
+            <p>• Dùng tab <b>Lãi thực từng Đợt</b> để biết chính xác mỗi lô khoai/rau nhập về bán lời hay lỗ bao nhiêu.</p>
+            <p>• Dùng tab <b>Dòng tiền Tháng</b> để kiểm tra tiền mặt ra/vào trong đúng tháng đó.</p>
+          </div>
+        `;
       }
-      html += `</div>`;
+
       container.innerHTML = html;
-      safeIcons();
+      if (keepSearchFocus) {
+        const inp = document.getElementById('r-search-input');
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      }
     }
 
-    function changeReportMonth(monthVal) {
-      selectedReportMonth = monthVal;
-      renderReports();
-    }
-
-    function exportData() {
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(db, null, 2));
-      const downloadAnchor = document.createElement('a');
-      downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `quanlykho_backup_${getTodayString()}.json`);
-      document.body.appendChild(downloadAnchor);
-      downloadAnchor.click();
-      downloadAnchor.remove();
-    }
-
+    // ===================== BOOT =====================
     window.onload = function() {
       loadDB();
       switchTab('products');
