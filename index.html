@@ -162,7 +162,7 @@
 
   <script>
     // ===================== STATE & CONFIG =====================
-    const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbxgLu0qSamTaRxHm5PF6sfsmAWkql5Q1ADdP1sTy-HwO75Jc5MbZLxyQmk7RgqI7O9w6Q/exec';
+    const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbwJXPqknTPAMwQHnIb6BEMteQAPfmUe4Iz9BmWh4zIM2tQWxi04zMVjEmDzyTON-Dtc/exec';
 
     let db = { products: [], imports: [], sales: [], giveaways: [], damaged: [], expenses: [] };
     let googleSheetUrl = '';
@@ -196,7 +196,7 @@
 
     // Reports state
     let reportMode = 'batches'; // 'summary' | 'batches' | 'analytics'
-    let batchViewGroup = 'batch'; // 'batch' (từng lô SP) | 'trip' (gom theo ngày/chuyến nhập)
+    let batchViewGroup = 'trip'; // 'batch' (từng lô SP) | 'trip' (gom theo ngày/chuyến nhập)
     let selectedReportMonth = 'ALL';
     let reportFilterCat = 'all';
     let reportFilterStatus = 'all'; // 'all' | 'active' | 'done' | 'profit' | 'loss'
@@ -247,7 +247,8 @@
     }
     function normalizeDateStr(v) {
       const s = safeStr(v).trim();
-      return s.includes('T') ? s.split('T')[0] : s;
+      if (/T.*Z$/.test(s)) { const d = new Date(s); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+      return s.split('T')[0];
     }
     function formatMoney(num) {
       return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Math.round(cleanNum(num)));
@@ -285,8 +286,9 @@
     function formatDateShort(dateStr) {
       const c = normalizeDateStr(dateStr);
       if (!c) return '';
-      const p = c.split('-');
-      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : c;
+      const [day, trip] = c.split('#');
+      const p = day.split('-');
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` + (trip ? ` · chuyến ${trip}` : '') : c;
     }
     function formatDateDisplay(dateStr) {
       const s = formatDateShort(dateStr);
@@ -567,7 +569,7 @@
     function computeTripSummaries(batches) {
       const tripMap = {};
       batches.forEach(p => {
-        const dk = normalizeDateStr(p.date) || 'Chưa rõ ngày';
+        const dk = tripKey(p);
         if (!tripMap[dk]) {
           tripMap[dk] = {
             date: dk,
@@ -694,7 +696,7 @@
       if (!products || products.length === 0) return '<option value="" disabled>-- Hết hàng trong kho --</option>';
       return CATEGORY_ORDER.map(catKey => {
         const items = products.filter(p => getProductCategory(p) === catKey)
-          .sort((a, b) => safeStr(b.date).localeCompare(safeStr(a.date)));
+          .sort((a, b) => safeStr(a.date).localeCompare(safeStr(b.date)));
         if (items.length === 0) return '';
         const cat = CATEGORIES[catKey];
         const opts = items.map(p =>
@@ -716,7 +718,8 @@
       }
       if (db.products.length === 0) showAddProductForm = true;
 
-      googleSheetUrl = localStorage.getItem('app_google_sheet_url') || DEFAULT_SHEET_URL;
+      const saved = localStorage.getItem('app_google_sheet_url');
+      googleSheetUrl = (!saved || saved.includes('AKfycbxgLu0q')) ? DEFAULT_SHEET_URL : saved;
       if (googleSheetUrl) {
         localStorage.setItem('app_google_sheet_url', googleSheetUrl);
         const inputEl = document.getElementById('sheet-url-input');
@@ -997,7 +1000,7 @@
             </div>
             <div>
               <label class="block text-slate-500 mb-1">Tổng vốn nhập (gồm cước)</label>
-              <input type="number" min="0" id="eb-cost" value="${Math.round(cleanNum(p.totalCost))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+              <input type="text" inputmode="numeric" data-money id="eb-cost" value="${Math.round(cleanNum(p.totalCost))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
             </div>
           </div>
           <p class="text-[11px] text-slate-400">Hệ thống tự tính lại tồn kho & lãi lỗ các đơn thuộc đợt này.</p>
@@ -1051,7 +1054,7 @@
           </div>
           <div>
             <label class="block text-slate-500 mb-1">Tổng tiền đơn hàng (VND)</label>
-            <input type="number" min="0" id="es-rev" value="${Math.round(cleanNum(s.totalRevenue))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            <input type="text" inputmode="numeric" data-money id="es-rev" value="${Math.round(cleanNum(s.totalRevenue))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
           </div>
           <div>
             <label class="block text-slate-500 mb-1">Tên khách hàng (tùy chọn)</label>
@@ -1063,7 +1066,7 @@
           </label>
           <div id="es-paid-wrap" class="${isDebt ? '' : 'hidden'}">
             <label class="block text-slate-500 mb-1">Khách đã trả trước (VND)</label>
-            <input type="number" min="0" id="es-paid" value="${Math.round(getSaleCollected(s))}" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            <input type="text" inputmode="numeric" data-money id="es-paid" value="${Math.round(getSaleCollected(s))}" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
           </div>
           <div class="grid grid-cols-2 gap-2 pt-1">
             <button type="button" onclick="closeEditModal()" class="bg-slate-100 text-slate-700 font-semibold py-2.5 rounded-xl">Hủy</button>
@@ -1123,7 +1126,7 @@
           </div>
           <div>
             <label class="block text-slate-500 mb-1">Giá trị tham khảo (tùy chọn — không cộng doanh thu)</label>
-            <input type="number" min="0" id="eg-val" value="${val}" placeholder="Bỏ trống cũng được" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            <input type="text" inputmode="numeric" data-money id="eg-val" value="${val}" placeholder="Bỏ trống cũng được" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
             <span class="text-[10px] text-slate-400 mt-1 block">Vốn lô này tự tính: ${formatMoneyShort(g.costValue)}</span>
           </div>
           <div class="grid grid-cols-2 gap-2 pt-1">
@@ -1220,7 +1223,7 @@
           </div>
           <div>
             <label class="block text-slate-500 mb-1">Số tiền (VND)</label>
-            <input type="number" min="0" id="eex-amount" value="${Math.round(cleanNum(ex.amount))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+            <input type="text" inputmode="numeric" data-money id="eex-amount" value="${Math.round(cleanNum(ex.amount))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
           </div>
           <div>
             <label class="block text-slate-500 mb-1">Ghi chú</label>
@@ -1769,7 +1772,7 @@
       const totEl = document.getElementById('p-grand-cost-preview');
       if (totEl) totEl.innerText = formatMoneyShort(total);
       document.getElementById('p-avg-cost-preview').innerText = formatMoneyShort(avg);
-      document.getElementById('p-min-price-preview').innerText = formatMoneyShort(avg * 1.5);
+      document.getElementById('p-min-price-preview').innerText = formatMoneyShort(avg * 1.5 / (1 - Math.min(90, cleanNum(document.getElementById('p-trim').value)) / 100));
     }
 
     function addTripRow() {
@@ -1858,7 +1861,7 @@
             ${validRows.map(r => `
               <div class="flex justify-between items-center text-[11px] bg-white/80 rounded-lg px-2 py-1">
                 <span class="font-semibold text-slate-800 truncate">${escapeHtml(r.name)} (${formatNum(r.qty)} ${escapeHtml(r.unit)})</span>
-                <span class="shrink-0 ml-2">Vốn thực: <b class="text-emerald-700">${formatMoneyShort(r.finalUnitCost)}/${escapeHtml(r.unit)}</b> <span class="text-[10px] text-slate-400">(${formatMoneyShort(r.totalCost)})</span></span>
+                <span class="shrink-0 ml-2">Vốn thực: <b class="text-emerald-700">${formatMoneyShort(r.finalUnitCost / (1 - Math.min(90, cleanNum(r.trim)) / 100))}/${escapeHtml(r.unit)}</b> <span class="text-[10px] text-slate-400">(${formatMoneyShort(r.totalCost)})</span></span>
               </div>
             `).join('')}
           </div>
@@ -1876,7 +1879,7 @@
       valid.forEach(r => {
         const name = r.name.trim();
         const cnt = db.products.filter(p => safeStr(p.name).trim().toLowerCase() === name.toLowerCase()).length;
-        const batchName = `Đợt ${cnt + 1}`;
+        const batchName = lotName(date, cleanNum(r.trim)) + (tripSecond ? ' · C2' : '');
         const productId = uid('P');
         db.products.push({
           id: productId,
@@ -1903,6 +1906,7 @@
         });
       });
 
+      tripSecond = false;
       tripFreight = '';
       tripRows = [{ name: '', category: 'rau_cu', unit: 'kg', qty: '', unitPrice: '' }];
       openDailyImportsMap[date] = true;
@@ -1957,7 +1961,7 @@
                     </div>
                     <div>
                       <label class="block text-[11px] text-slate-500 mb-1">Tổng cước xe (VND)</label>
-                      <input type="number" min="0" value="${escapeHtml(tripFreight)}" oninput="tripFreight=this.value;updateTripSummaryDom()" placeholder="VD: 70000" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold">
+                      <input type="text" inputmode="numeric" data-money value="${escapeHtml(tripFreight)}" oninput="tripFreight=this.value;updateTripSummaryDom()" placeholder="VD: 70000" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold">
                     </div>
                   </div>
                   <div class="flex items-center justify-between text-[11px] bg-slate-50 rounded-xl px-3 py-1.5 border border-slate-100">
@@ -1985,7 +1989,8 @@
                         <div class="grid grid-cols-3 gap-1.5">
                           <input type="number" step="any" value="${escapeHtml(r.qty)}" oninput="updateTripRow(${idx},'qty',this.value)" placeholder="SL (VD: 10)" required class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
                           <input type="text" value="${escapeHtml(r.unit)}" oninput="updateTripRow(${idx},'unit',this.value)" placeholder="ĐVT (kg)" required class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
-                          <input type="number" min="0" value="${escapeHtml(r.unitPrice)}" oninput="updateTripRow(${idx},'unitPrice',this.value)" placeholder="Giá gốc/đvt" required class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+                          <input type="text" inputmode="numeric" data-money value="${escapeHtml(r.unitPrice)}" oninput="updateTripRow(${idx},'unitPrice',this.value)" placeholder="Giá gốc/đvt" required class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+<input type="number" step="any" min="0" max="90" value="${escapeHtml(r.trim)}" oninput="updateTripRow(${idx},'trim',this.value)" placeholder="% bóc lá" class="bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs">
                         </div>
                       </div>
                     `).join('')}
@@ -1997,6 +2002,7 @@
 
                   <div id="trip-preview-box" class="bg-blue-50/70 rounded-2xl p-3 border border-blue-100 space-y-1.5"></div>
 
+                  <label class="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" ${tripSecond ? 'checked' : ''} onchange="tripSecond=this.checked"> Đây là chuyến thứ 2 trong ngày</label>
                   <button type="submit" class="w-full bg-ios-blue text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
                     Lưu Cả Chuyến Hàng (Đã cộng cước)
                   </button>
@@ -2037,11 +2043,12 @@
                     </div>
                     <div>
                       <label class="block text-[11px] text-slate-500 mb-1">Tiền hàng (VND)</label>
-                      <input type="number" min="0" id="p-total-cost" oninput="calcProductPrices()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                      <input type="text" inputmode="numeric" data-money id="p-total-cost" oninput="calcProductPrices()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
                     </div>
                     <div>
                       <label class="block text-[11px] text-slate-500 mb-1">Cước xe (nếu có)</label>
-                      <input type="number" min="0" id="p-freight" oninput="calcProductPrices()" placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                      <input type="text" inputmode="numeric" data-money id="p-freight" oninput="calcProductPrices()" placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+<input type="number" step="any" min="0" max="90" id="p-trim" oninput="calcProductPrices()" placeholder="% bóc lá dự trù" class="w-full mt-1 bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-sm">
                     </div>
                   </div>
                   <div class="bg-blue-50/70 rounded-xl p-2.5 grid grid-cols-3 gap-2 border border-blue-100 text-xs">
@@ -2238,8 +2245,9 @@
 
       if (!batchInput) {
         const cnt = db.products.filter(p => safeStr(p.name).trim().toLowerCase() === name.toLowerCase()).length;
-        batchInput = `Đợt ${cnt + 1}`;
+        batchInput = lotName(date, 0);
       }
+      const tp = cleanNum(document.getElementById('p-trim').value); if (tp > 0) batchInput += ` · lá ${tp}%`;
       const productId = uid('P');
       db.products.push({
         id: productId, name, category, batchName: batchInput, unit,
@@ -2288,7 +2296,7 @@
     function getLastSaleUnitPrice(productName) {
       const target = safeStr(productName).trim().toLowerCase();
       const matchingProdIds = new Set(db.products.filter(p => safeStr(p.name).trim().toLowerCase() === target).map(p => p.id));
-      const matchingSales = db.sales.filter(s => matchingProdIds.has(s.productId) && cleanNum(s.qty) > 0)
+      const matchingSales = db.sales.filter(s => matchingProdIds.has(s.productId) && cleanNum(s.qty) > 0).reverse()
         .sort((a, b) => safeStr(b.date).localeCompare(safeStr(a.date)));
       if (matchingSales.length > 0) return Math.round(matchingSales[0].totalRevenue / matchingSales[0].qty);
       return 0;
@@ -2298,7 +2306,7 @@
       const pId = document.getElementById('s-product-id').value;
       const prod = db.products.find(p => p.id === pId);
       if (!prod) { showToast('Chọn sản phẩm trước nhé'); return; }
-      const avgCost = prod.originalStock > 0 ? prod.totalCost / prod.originalStock : 0;
+      const avgCost = effCost(prod);
       let price = 0;
       if (mode === '30') price = Math.round((avgCost * 1.3) / 500) * 500;
       else if (mode === '50') price = Math.round((avgCost * 1.5) / 500) * 500;
@@ -2317,11 +2325,12 @@
       const upEl = document.getElementById('s-unit-price');
       const revEl = document.getElementById('s-total-revenue');
       if (prod && hint) {
-        const avgCost = prod.originalStock > 0 ? prod.totalCost / prod.originalStock : 0;
+        const avgCost = effCost(prod);
         hint.innerText = `Vốn: ${formatMoneyShort(avgCost)}/${prod.unit}`;
         // Tự động cập nhật đúng giá gần nhất của sản phẩm vừa chọn (tránh giữ nhầm giá SP cũ)
         const lastP = getLastSaleUnitPrice(prod.name);
         upEl.value = lastP > 0 ? lastP : '';
+        revEl.value = '';
         if (!lastP) revEl.value = '';
       } else if (hint) {
         hint.innerText = '';
@@ -2355,7 +2364,7 @@
       const totalRevenue = cleanNum(document.getElementById('s-total-revenue').value);
       const prod = db.products.find(p => p.id === pId);
       const unitPrice = qty > 0 ? totalRevenue / qty : 0;
-      const unitCost = prod && prod.originalStock > 0 ? prod.totalCost / prod.originalStock : 0;
+      const unitCost = prod ? effCost(prod) : 0;
       const profit = totalRevenue - qty * unitCost;
       document.getElementById('s-unit-price-preview').innerText = formatMoneyShort(unitPrice) + (prod ? '/' + prod.unit : '');
       const profEl = document.getElementById('s-profit-preview');
@@ -2451,7 +2460,9 @@
       let html = `<datalist id="customer-name-list">${customerNames.map(c => `<option value="${escapeHtml(c)}">`).join('')}</datalist>`;
 
       // CHỈ HIỂN THỊ KHI CÓ NỢ (> 0) — HẾT NỢ LÀ BIẾN MẤT HOÀN TOÀN
-      if (debtSales.length > 0) {
+      const owe = [...new Set(debtSales.map(x => safeStr(x.customerName).trim() || 'Khách lẻ chưa ghi tên'))];
+      if (owe.length === 1) html += oneDebtBar(owe[0], totalDebt, debtSales.length);
+      else if (debtSales.length > 0) {
         const byCust = {};
         debtSales.forEach(s => {
           const name = safeStr(s.customerName).trim() || 'Khách lẻ chưa ghi tên';
@@ -2544,11 +2555,11 @@
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Đơn giá bán (VND)</label>
-                <input type="number" min="0" id="s-unit-price" oninput="syncSaleFromUnitPrice()" placeholder="Tự tính..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                <input type="text" inputmode="numeric" data-money id="s-unit-price" oninput="syncSaleFromUnitPrice()" placeholder="Tự tính..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
               </div>
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Tổng tiền đơn (VND)</label>
-                <input type="number" min="0" id="s-total-revenue" oninput="syncSaleFromTotal()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold">
+                <input type="text" inputmode="numeric" data-money id="s-total-revenue" oninput="syncSaleFromTotal()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold">
               </div>
             </div>
             <div class="flex gap-1.5 flex-wrap">
@@ -2559,7 +2570,8 @@
 
             <!-- Tối giản phần khách hàng & ghi nợ vào 1 dòng gọn -->
             <div class="flex items-center gap-2">
-              <input list="customer-name-list" type="text" id="s-customer" placeholder="Tên khách hàng (không bắt buộc)" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs transition-colors">
+              ${regularToggle()}
+<input list="customer-name-list" type="text" id="s-customer" placeholder="Tên khách hàng (không bắt buộc)" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs transition-colors">
               <label class="shrink-0 flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 cursor-pointer select-none">
                 <input type="checkbox" id="s-is-debt" onchange="onToggleDebtCheck()" class="w-3.5 h-3.5 accent-rose-600 rounded">
                 <span class="text-[11px] font-bold text-slate-600">Ghi nợ</span>
@@ -2578,13 +2590,14 @@
 
         <div class="space-y-2.5">
           <h2 class="text-xs font-bold uppercase tracking-wide text-slate-400 px-1">Lịch sử bán hàng theo ngày</h2>
+<input type="search" value="${escapeHtml(saleSearch)}" onchange="saleSearch=this.value;renderSales();safeIcons()" placeholder="Tìm tên khách hoặc món, rồi bấm Enter" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm">
       `;
 
       if (validSales.length === 0) {
         html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Chưa có giao dịch bán nào</div>`;
       } else {
         const dailyMap = {};
-        validSales.forEach(s => {
+        validSales.filter(matchSale).forEach(s => {
           const dk = normalizeDateStr(s.date) || 'Chưa rõ ngày';
           if (!dailyMap[dk]) dailyMap[dk] = { revenue: 0, collected: 0, profit: 0, items: [] };
           dailyMap[dk].revenue += cleanNum(s.totalRevenue);
@@ -2597,7 +2610,7 @@
 
         sortedDates.forEach(dk => {
           const grp = dailyMap[dk];
-          const isOpen = !!openDailySalesMap[dk];
+          const isOpen = !!saleSearch || !!openDailySalesMap[dk];
           const dayDebt = cleanNum(grp.revenue - grp.collected);
           html += `
             <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
@@ -2881,7 +2894,7 @@
               </div>
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Số tiền chi (VND)</label>
-                <input type="number" min="0" id="ex-amount" required placeholder="VD: 30000" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold">
+                <input type="text" inputmode="numeric" data-money id="ex-amount" required placeholder="VD: 30000" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold">
               </div>
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Ghi chú chi tiết</label>
@@ -3006,6 +3019,7 @@
       const container = document.getElementById('app-content');
 
       const monthsSet = new Set();
+      db.damaged.concat(db.giveaways).forEach(r => { const d = normalizeDateStr(r.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
       db.imports.forEach(i => { const d = normalizeDateStr(i.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
       db.sales.forEach(s => { const d = normalizeDateStr(s.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
       db.expenses.forEach(e => { const d = normalizeDateStr(e.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
@@ -3043,7 +3057,7 @@
       if (reportMode === 'summary') {
         const summary = computeFinancialSummary(selectedReportMonth);
         html += `<div class="space-y-4">`;
-        html += renderThreeNumberCard(summary, periodLabel);
+        html += renderThreeNumberCard(summary, periodLabel) + extraSummary();
 
         html += `
           <div class="grid grid-cols-2 gap-2.5">
@@ -3115,11 +3129,11 @@
         const batchesWithM = db.products.map(p => ({ p, m: getBatchMetrics(p) })).filter(({ p, m }) => {
           if (selectedReportMonth !== 'ALL' && !normalizeDateStr(p.date).startsWith(selectedReportMonth)) return false;
           if (reportFilterCat !== 'all' && getProductCategory(p) !== reportFilterCat) return false;
-          if (reportFilterStatus === 'active' && m.stock <= 0) return false;
-          if (reportFilterStatus === 'done' && m.stock > 0) return false;
-          if (reportFilterStatus === 'profit' && !(m.businessProfit > 0)) return false;
-          if (reportFilterStatus === 'loss' && !(m.businessProfit < 0)) return false;
-          if (q && !safeStr(p.name).toLowerCase().includes(q) && !safeStr(p.batchName).toLowerCase().includes(q)) return false;
+          if (batchViewGroup !== 'trip' && reportFilterStatus === 'active' && m.stock <= 0) return false;
+          if (batchViewGroup !== 'trip' && reportFilterStatus === 'done' && m.stock > 0) return false;
+          if (batchViewGroup !== 'trip' && reportFilterStatus === 'profit' && !(m.businessProfit > 0)) return false;
+          if (batchViewGroup !== 'trip' && reportFilterStatus === 'loss' && !(m.businessProfit < 0)) return false;
+          if (batchViewGroup !== 'trip' && q && !safeStr(p.name).toLowerCase().includes(q) && !safeStr(p.batchName).toLowerCase().includes(q)) return false;
           return true;
         });
 
@@ -3131,6 +3145,7 @@
           return safeStr(b.p.date).localeCompare(safeStr(a.p.date));
         });
 
+        if (batchViewGroup === 'trip') batchesWithM.splice(0, Infinity, ...tripItems(batchesWithM));
         // Thống kê tổng hợp các đợt đang lọc
         const sumImport = batchesWithM.reduce((a, x) => a + x.m.importCost, 0);
         const sumRev = batchesWithM.reduce((a, x) => a + x.m.salesRev, 0);
@@ -3156,7 +3171,8 @@
                 ${loseCnt > 0 ? ` · <span class="text-ios-red">🔴 ${loseCnt} lỗ</span>` : ''}
               </span>
             </div>
-            <div class="grid grid-cols-3 gap-2 text-center">
+            <p class="text-[11px] text-slate-600">Đã thu <b>${formatMoneyShort(sumBy(batchesWithM.map(x=>x.m),'collectedRev'))}</b> · Vốn còn tồn <b>${formatMoneyShort(sumBy(batchesWithM.map(x=>x.m),'stockValue'))}</b></p>
+          <div class="grid grid-cols-3 gap-2 text-center">
               <div class="bg-slate-50 rounded-xl p-2 border border-slate-100">
                 <span class="text-[9px] text-slate-400 block">Tổng vốn nhập</span>
                 <span class="text-xs font-black text-slate-800">${formatMoneyShort(sumImport)}</span>
@@ -3235,7 +3251,8 @@
                       <span class="block text-[10px] font-bold ${isPos ? 'text-emerald-600/80' : 'text-rose-500/80'}">ROI ${formatPercent(t.roiPercent)}</span>
                     </div>
                   </div>
-                  <div class="flex items-center justify-between text-[10px]">
+                  ${tripCats(t)}
+                <div class="flex items-center justify-between text-[10px]">
                     ${t.breakEvenMissing > 0
                       ? `<span class="text-slate-500">Hòa vốn chuyến: còn thiếu <b class="text-amber-700">${formatMoneyShort(t.breakEvenMissing)}</b> (${t.recoverPercent}%)</span>`
                       : `<span class="text-emerald-700 font-bold">✅ Chuyến đã hòa vốn (${formatSignedMoney(t.cashFlow)})</span>`
@@ -3264,6 +3281,7 @@
           });
         }
         html += `</div>`;
+        html += carryLotsHtml();
       } else {
         // Top & Excel — lọc đồng nhất theo kỳ giao dịch (tháng bán/hỏng) nếu chọn tháng
         const isAll = selectedReportMonth === 'ALL';
@@ -3367,6 +3385,215 @@
         if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
       }
     }
+
+    
+    // ===================== NÂNG CẤP 12/2026 =====================
+    let saleSearch = '', tripSecond = false;
+    const sumBy = (a, f) => a.reduce((x, r) => x + cleanNum(r[f]), 0);
+    const trimPct = p => Math.min(90, parseFloat((safeStr(p.batchName).match(/lá ([\d.]+)%/) || [])[1]) || 0);
+    const rawCost = p => p.originalStock > 0 ? p.totalCost / p.originalStock : 0;
+    const effCost = p => rawCost(p) / (1 - trimPct(p) / 100);
+    const isTrim = d => /^bóc lá/i.test(safeStr(d.note).trim());
+    const moves = id => [...db.sales, ...db.giveaways, ...db.damaged].filter(r => r.productId === id);
+    function lotName(date, pct) { return `Đợt ${date.slice(8, 10)}/${date.slice(5, 7)}` + (pct > 0 ? ` · lá ${pct}%` : ''); }
+    function tripKey(p) { const c = safeStr(p.batchName).match(/· C(\d)/); return (normalizeDateStr(p.date) || 'Chưa rõ ngày') + (c ? '#' + c[1] : ''); }
+
+    // Chuyến: gom đủ món trước, lọc ở cấp chuyến
+    function tripItems(list) {
+      const q = reportSearch.trim().toLowerCase(), st = reportFilterStatus, g = {};
+      list.forEach(x => (g[tripKey(x.p)] = g[tripKey(x.p)] || []).push(x));
+      return Object.values(g).filter(a => {
+        const pf = a.reduce((t, x) => t + x.m.businessProfit, 0), left = a.some(x => x.m.stock > 0);
+        if ((st === 'profit' && pf <= 0) || (st === 'loss' && pf >= 0) || (st === 'active' && !left) || (st === 'done' && left)) return false;
+        return !q || a.some(x => `${x.p.name} ${x.p.batchName}`.toLowerCase().includes(q));
+      }).flat();
+    }
+    function tripCats(t) {
+      return '<div class="grid grid-cols-2 gap-1.5 my-2">' + CATEGORY_ORDER.map(k => {
+        const m = t.batches.filter(x => getProductCategory(x.p) === k).map(x => x.m);
+        if (!m.length) return '';
+        const pf = sumBy(m, 'businessProfit'), base = sumBy(m, 'soldCost') + sumBy(m, 'dmgCost');
+        return `<div class="bg-slate-50 rounded-xl p-2 text-[10px] text-slate-600"><b class="text-slate-900">${CATEGORIES[k].emoji} ${CATEGORIES[k].label}</b><br>Vốn ${formatMoneyShort(sumBy(m, 'importCost'))}<br>Bán ${formatMoneyShort(sumBy(m, 'salesRev'))}<br>Lãi/Lỗ <b class="${pf >= 0 ? 'text-emerald-600' : 'text-ios-red'}">${formatSignedMoney(pf)}</b><br>ROI ${formatPercent(base > 0 ? pf / base * 100 : 0)}<br>Vốn tồn ${formatMoneyShort(sumBy(m, 'stockValue'))}</div>`;
+      }).join('') + '</div>';
+    }
+
+    // Tồn theo cuối tháng + tồn tháng trước
+    const stockAt = (p, end) => Math.max(0, cleanNum(p.originalStock - sumBy(moves(p.id).filter(r => r.date <= end), 'qty')));
+    const baseSummary = computeFinancialSummary;
+    computeFinancialSummary = m => {
+      const s = baseSummary(m);
+      if (!s.isAll) {
+        Object.values(s.stats).forEach(b => b.stockValue = 0);
+        db.products.filter(p => p.date <= m + '-31').forEach(p => {
+          const v = stockAt(p, m + '-31') * rawCost(p);
+          s.stats.total.stockValue += v; s.stats[getProductCategory(p)].stockValue += v;
+        });
+      }
+      return s;
+    };
+    function carryLots(m) {
+      return db.products.filter(p => p.date < m + '-01').map(p => {
+        const inM = r => r.productId === p.id && r.date.startsWith(m), sl = db.sales.filter(inM);
+        const rev = sumBy(sl, 'totalRevenue');
+        return { p, rev, profit: rev - sumBy(sl, 'totalCost') - sumBy(db.damaged.filter(inM), 'costValue'), open: stockAt(p, m + '-00'), left: stockAt(p, m + '-31') };
+      }).filter(x => x.open > 0 || x.rev > 0);
+    }
+    function extraSummary() {
+      const m = selectedReportMonth, all = m === 'ALL';
+      const dmg = db.damaged.filter(d => all || d.date.startsWith(m));
+      let h = `<p class="bg-white rounded-2xl p-3 text-[11px] text-slate-600">🥬 Hao bóc lá: <b>${formatMoneyShort(sumBy(dmg.filter(isTrim), 'costValue'))}</b> · ⚠️ Hư hỏng khác: <b>${formatMoneyShort(sumBy(dmg.filter(d => !isTrim(d)), 'costValue'))}</b></p>`;
+      if (!all) {
+        const c = carryLots(m);
+        h += `<div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-[11px] text-amber-900"><b>📦 Hàng tồn tháng trước chuyển sang</b><br>Vốn đầu tháng: <b>${formatMoneyShort(c.reduce((a, x) => a + x.open * rawCost(x.p), 0))}</b><br>Trong số ở trên, từ hàng này: doanh thu <b>${formatMoneyShort(sumBy(c, 'rev'))}</b>, lãi <b>${formatSignedMoney(sumBy(c, 'profit'))}</b></div>`;
+      }
+      return h;
+    }
+    function carryLotsHtml() {
+      const m = selectedReportMonth;
+      if (m === 'ALL') return '';
+      const c = carryLots(m).filter(x => reportFilterCat === 'all' || getProductCategory(x.p) === reportFilterCat);
+      if (!c.length) return '';
+      return `<details class="bg-amber-50 border border-amber-200 rounded-2xl p-3 mt-3 text-xs"><summary class="font-bold">📦 Lô tồn tháng trước bán sang Tháng ${m.slice(5)} (${c.length}) · lãi ${formatSignedMoney(sumBy(c, 'profit'))}</summary>${c.map(x => `<p class="bg-white rounded-xl p-2 mt-1.5">${escapeHtml(x.p.name)} (${escapeHtml(x.p.batchName)}, nhập ${formatDateShort(x.p.date)})<br>Đầu tháng ${formatNum(x.open)} → cuối ${formatNum(x.left)} ${escapeHtml(x.p.unit)} · Bán ${formatMoneyShort(x.rev)} · Lãi ${formatSignedMoney(x.profit)}</p>`).join('')}</details>`;
+    }
+
+    // Hao bóc lá + chốt lô
+    const baseCard = renderBatchCard;
+    renderBatchCard = (p, a, b) => {
+      let h = baseCard(p, a, b);
+      const t = db.damaged.filter(d => d.productId === p.id && isTrim(d)), q = cleanNum(sumBy(t, 'qty')), pct = trimPct(p), u = escapeHtml(p.unit);
+      if (q > 0 || pct > 0) h += `<p class="text-[11px] text-emerald-800 px-2 pt-1">🥬 Hao bóc lá (nằm trong mục Hỏng): <b>${formatNum(q)} ${u} (${(q / p.originalStock * 100).toFixed(1)}%)</b> = ${formatMoneyShort(sumBy(t, 'costValue'))}${pct ? ` · dự trù ${pct}%` : ''}</p>`;
+      if (p.currentStock > 0 && (pct > 0 || getProductCategory(p) === 'rau_cu')) h += `<button onclick="closeLot('${escapeHtml(p.id)}')" class="w-full mt-1.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold">✂️ Chốt hết lô (còn ${formatNum(p.currentStock)} ${u} = hao bóc lá)</button>`;
+      return h;
+    };
+    function closeLot(id) {
+      const p = db.products.find(x => x.id === id), q = p.currentStock, pc = q / p.originalStock * 100;
+      if (!confirm(`Chốt lô ${p.name} (${p.batchName})?\nChỉ bấm khi ngoài kho đã HẾT hàng.\n${formatNum(q)} ${p.unit} (${pc.toFixed(1)}%) sẽ ghi là hao bóc lá.${pc > 30 ? '\n⚠️ Trên 30%: kiểm tra xem có đơn quên nhập không.' : ''}`)) return;
+      db.damaged.push({ id: uid('D'), date: getTodayString(), productId: id, qty: q, note: 'Bóc lá (chốt lô)' });
+      saveDB('Đã chốt lô'); switchTab(currentTab);
+    }
+
+    // Chặn tồn âm
+    const $v = id => document.getElementById(id).value;
+    function overStock(pid, qty, skip) {
+      const p = db.products.find(x => x.id === pid);
+      if (!p) return false;
+      const left = cleanNum(p.originalStock - sumBy(moves(pid).filter(r => r.id !== skip), 'qty'));
+      if (cleanNum(qty) <= left + 0.0001) return false;
+      alert(`Lô này chỉ còn ${formatNum(left)} ${p.unit}. Phần còn lại hãy chọn lô khác.`);
+      return true;
+    }
+    const guardAdd = (f, x) => e => { e.preventDefault(); if (!overStock($v(x + '-product-id'), $v(x + '-qty'))) f(e); };
+    handleAddSale = guardAdd(handleAddSale, 's');
+    handleAddGiveaway = guardAdd(handleAddGiveaway, 'g');
+    handleAddDamaged = guardAdd(handleAddDamaged, 'd');
+    const guardEdit = (f, key, input) => (e, id) => { e.preventDefault(); const r = db[key].find(x => x.id === id); if (r && !overStock(r.productId, $v(input), id)) f(e, id); };
+    saveEditSale = guardEdit(saveEditSale, 'sales', 'es-qty');
+    saveEditGiveaway = guardEdit(saveEditGiveaway, 'giveaways', 'eg-qty');
+    saveEditDamaged = guardEdit(saveEditDamaged, 'damaged', 'ed-qty');
+    const baseEditBatch = saveEditBatch;
+    saveEditBatch = (e, id) => { e.preventDefault(); const need = sumBy(moves(id), 'qty'); if (cleanNum($v('eb-qty')) < need) alert(`Lô này đã xuất ${formatNum(need)}, không thể nhập số nhỏ hơn.`); else baseEditBatch(e, id); };
+
+    // Khách quen, nợ gọn, tìm đơn
+    const REG = 'app_regular_customer';
+    function regularToggle() {
+      const n = localStorage.getItem(REG) || '';
+      return `<div class="flex items-center justify-between text-xs font-bold text-slate-600"><label class="flex items-center gap-2"><input type="checkbox" onchange="useRegular(this)" class="w-4 h-4 accent-rose-600"> ⭐ Khách quen ghi nợ${n ? ': ' + escapeHtml(n) : ' (gõ tên rồi bật)'}</label>${n ? '<button type="button" onclick="localStorage.removeItem(REG);renderSales();safeIcons()" class="text-slate-400 underline">đổi</button>' : ''}</div>`;
+    }
+    function useRegular(c) {
+      const input = document.getElementById('s-customer'), n = localStorage.getItem(REG) || input.value.trim();
+      if (c.checked && !n) { alert('Gõ tên khách vào ô Tên khách hàng rồi bật lại.'); c.checked = false; return; }
+      if (c.checked) localStorage.setItem(REG, n);
+      input.value = c.checked ? n : '';
+      document.getElementById('s-is-debt').checked = c.checked;
+      onToggleDebtCheck();
+    }
+    function oneDebtBar(name, total, count) {
+      const enc = encodeURIComponent(name).replace(/'/g, '%27');
+      return `<div class="bg-rose-50 border border-rose-200 rounded-2xl px-3 py-2 mb-3 flex items-center gap-2 text-xs"><span class="flex-1 min-w-0 truncate"><b>${escapeHtml(name)}</b> nợ <b class="text-ios-red">${formatMoneyShort(total)}</b> (${count} đơn)</span><button onclick="copyDebtReminder('${enc}')" class="font-bold text-ios-blue">Nhắc</button><button onclick="markCustomerAllPaid('${enc}')" class="font-bold text-emerald-700">Thu đủ</button></div>`;
+    }
+    function matchSale(x) {
+      const p = db.products.find(y => y.id === x.productId);
+      return `${x.customerName || ''} ${p ? p.name : ''}`.toLowerCase().includes(saleSearch.trim().toLowerCase());
+    }
+    const baseSales = renderSales;
+    renderSales = () => { const picked = preselectSaleProductId; baseSales(); if (picked) onSelectSaleProduct(); };
+    document.addEventListener('input', e => { if (e.target.dataset.money !== undefined) e.target.value = e.target.value.replace(/\D/g, ''); }, true);
+
+    // Đồng bộ an toàn: tải về -> gộp 3 chiều -> đẩy lên -> tải lại kiểm tra
+    const FIELDS = { products: 'name category batchName unit originalStock totalCost date', sales: 'date productId qty totalRevenue paymentStatus paidAmount customerName', giveaways: 'date productId qty note', damaged: 'date productId qty note', expenses: 'date type amount note' };
+    const NUMS = ['originalStock', 'totalCost', 'qty', 'totalRevenue', 'paidAmount', 'amount'];
+    const sig = (k, r) => r ? FIELDS[k].split(' ').map(f => f === 'date' ? normalizeDateStr(r[f]) : NUMS.includes(f) ? cleanNum(r[f]) : safeStr(r[f]).trim()).join('|') : '';
+    const fp = d => Object.keys(FIELDS).map(k => (d[k] || []).map(r => r.id + ':' + sig(k, r)).sort().join(';')).join('#');
+    function normData(raw) {
+      const keep = db; db = JSON.parse(JSON.stringify(raw && Array.isArray(raw.products) ? raw : {}));
+      recalculateAll(); const out = db; db = keep; return out;
+    }
+    function mergeData(base, local, remote) {
+      const out = { imports: [] };
+      Object.keys(FIELDS).forEach(k => {
+        const map = d => new Map((d[k] || []).map(r => [r.id, r]));
+        const B = map(base), L = map(local), R = map(remote);
+        out[k] = [...new Set([...R.keys(), ...L.keys()])].map(id => sig(k, L.get(id)) !== sig(k, B.get(id)) ? L.get(id) : R.get(id)).filter(Boolean);
+      });
+      return out;
+    }
+    function sheetPull() {
+      return new Promise((res, rej) => {
+        const sc = document.createElement('script');
+        const done = (f, v) => { clearTimeout(t); sc.remove(); f(v); };
+        const t = setTimeout(() => done(rej), 20000);
+        window.handleSheetData = d => done(res, d);
+        sc.onerror = () => done(rej);
+        sc.src = googleSheetUrl + '?callback=handleSheetData&t=' + Date.now();
+        document.body.appendChild(sc);
+      });
+    }
+    function sheetPush(data) {
+      return new Promise(res => {
+        const fr = document.createElement('iframe'), form = document.createElement('form'), input = document.createElement('input');
+        fr.name = 'sync-frame'; fr.style.display = form.style.display = 'none';
+        form.method = 'POST'; form.target = fr.name; form.action = googleSheetUrl;
+        input.name = 'payload'; input.value = data; form.appendChild(input);
+        document.body.appendChild(fr); document.body.appendChild(form);
+        const done = () => { fr.remove(); form.remove(); res(); };
+        fr.onload = () => setTimeout(done, 500); setTimeout(done, 20000);
+        form.submit();
+      });
+    }
+    let syncing = false, again = false;
+    async function syncNow(tell) {
+      if (!googleSheetUrl) return;
+      if (syncing) { again = true; return; }
+      syncing = true;
+      updateSyncIndicator('syncing', 'Đang đồng bộ...');
+      try {
+        const remote = normData(await sheetPull());
+        let store = {};
+        try { store = JSON.parse(localStorage.getItem('app_sync_base')) || {}; } catch (e) {}
+        const base = store.url === googleSheetUrl && remote.products.length ? store.data : {};
+        const before = fp(db);
+        db = mergeData(base, db, remote); recalculateAll();
+        localStorage.setItem('app_inventory_db', JSON.stringify(db));
+        if (fp(db) !== before) switchTab(currentTab);
+        const sent = JSON.stringify(db), want = fp(db);
+        if (want !== fp(remote)) {
+          await sheetPush(sent);
+          if (fp(normData(await sheetPull())) !== want) throw new Error('verify');
+        }
+        localStorage.setItem('app_sync_base', JSON.stringify({ url: googleSheetUrl, data: JSON.parse(sent) }));
+        updateSyncIndicator('ok', 'Đã kiểm tra: Sheet khớp lúc ' + new Date().toTimeString().slice(0, 5));
+        if (tell) showToast('Đã đồng bộ với Google Sheets');
+      } catch (e) {
+        console.error(e);
+        updateSyncIndicator('error', 'CHƯA lưu lên Sheet (dữ liệu vẫn ở máy)');
+        if (tell) showToast('Chưa đồng bộ được, hãy thử lại');
+      }
+      syncing = false;
+      if (again) { again = false; syncNow(); }
+    }
+    syncToGoogleSheet = () => syncNow();
+    fetchFromGoogleSheet = tell => syncNow(tell);
+    window.addEventListener('online', () => syncNow());
 
     // ===================== BOOT =====================
     window.onload = function() {
