@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>Quản lý Bán hàng & Tồn kho Pro</title>
+  <title>Quản lý Bán hàng & Tồn kho</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script>
@@ -78,7 +78,7 @@
       <!-- Google Sheets -->
       <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 space-y-2.5">
         <p class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-          <i data-lucide="file-spreadsheet" class="w-4 h-4 text-ios-green"></i> Google Sheets Online (Đã gắn sẵn)
+          <i data-lucide="file-spreadsheet" class="w-4 h-4 text-ios-green"></i> Google Sheets Online
         </p>
         <input type="text" id="sheet-url-input" placeholder="https://script.google.com/macros/s/..." class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-ios-green font-mono">
         <div class="grid grid-cols-2 gap-2">
@@ -93,7 +93,7 @@
           <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Đẩy dữ liệu hiện tại lên Sheet
         </button>
         <p class="text-[10px] text-slate-500 leading-relaxed">
-          💡 <b>Mẹo dùng 2 điện thoại:</b> Khi đổi sang máy khác, bấm nút <b>Tải xuống đám mây</b> ở góc trên trước khi thêm đơn để luôn có dữ liệu mới nhất.
+          💡 <b>Mẹo dùng 2 điện thoại:</b> Khi đổi máy, bấm nút <b>Tải xuống đám mây</b> ở góc trên trước khi thêm đơn để luôn có dữ liệu mới nhất.
         </p>
       </div>
 
@@ -111,8 +111,8 @@
           </button>
           <input type="file" id="import-json-input" accept=".json,application/json" onchange="handleImportJson(event)" class="hidden">
         </div>
-        <button onclick="exportCsvReport()" class="w-full bg-white border border-emerald-200 text-emerald-700 font-semibold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5">
-          <i data-lucide="table" class="w-3.5 h-3.5"></i> Xuất báo cáo Excel (.CSV)
+        <button onclick="exportCsvReport('ALL')" class="w-full bg-white border border-emerald-200 text-emerald-700 font-semibold py-2 rounded-xl text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="table" class="w-3.5 h-3.5"></i> Xuất toàn bộ Excel (.CSV)
         </button>
       </div>
 
@@ -192,8 +192,8 @@
     let productHideEmpty = false;
     let productSearch = '';
 
-    let reportMode = 'summary'; // 'summary' | 'batches' | 'analytics'
-    let selectedReportMonth = 'ALL';
+    let reportMode = 'summary'; // 'summary' | 'batches'
+    let selectedReportMonth = getCurrentMonthKey();
     let reportFilterCat = 'all';
     let reportFilterStatus = 'all'; // 'all' | 'active' | 'done'
     let reportSearch = '';
@@ -241,6 +241,17 @@
       const s = safeStr(v).trim();
       return s.includes('T') ? s.split('T')[0] : s;
     }
+    function getMonthOfDate(dateStr) {
+      const d = normalizeDateStr(dateStr);
+      return d.length >= 7 ? d.substring(0, 7) : '';
+    }
+    function getTodayString() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function getCurrentMonthKey() {
+      return getTodayString().substring(0, 7);
+    }
     function formatMoney(num) {
       return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Math.round(cleanNum(num)));
     }
@@ -254,10 +265,6 @@
     }
     function formatNum(num) {
       return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(cleanNum(num));
-    }
-    function getTodayString() {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
     function daysSince(dateStr) {
       const c = normalizeDateStr(dateStr);
@@ -275,9 +282,18 @@
       const p = c.split('-');
       return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : c;
     }
+    function formatBatchFromDate(dateStr) {
+      const s = formatDateShort(dateStr);
+      return s ? `Đợt ${s}` : 'Đợt 1';
+    }
     function formatDateDisplay(dateStr) {
       const s = formatDateShort(dateStr);
       return s ? `Ngày ${s}` : 'Chưa rõ ngày';
+    }
+    function formatMonthLabel(monthKey) {
+      if (!monthKey || monthKey === 'ALL') return 'Tất cả thời gian';
+      const p = monthKey.split('-');
+      return p.length === 2 ? `Tháng ${p[1]}/${p[0]}` : monthKey;
     }
     function inferCategoryFromName(name) {
       const n = safeStr(name).toLowerCase();
@@ -314,10 +330,9 @@
       if (!s) return 0;
       return Math.max(0, cleanNum(cleanNum(s.totalRevenue) - getSaleCollected(s)));
     }
-    function getGiveawayRefValue(g) {
-      if (!g) return 0;
-      if (g.giftValue !== undefined && g.giftValue !== null && g.giftValue !== '') return cleanNum(g.giftValue);
-      return 0;
+    function getSalePayDate(s) {
+      if (!s) return '';
+      return normalizeDateStr(s.paidDate) || normalizeDateStr(s.date);
     }
 
     let toastTimer = null;
@@ -328,24 +343,6 @@
       el.classList.remove('hidden');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
-    }
-
-    function copyToClipboard(text, msg) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast(msg || 'Đã sao chép!')).catch(() => fallbackCopy(text, msg));
-      } else {
-        fallbackCopy(text, msg);
-      }
-    }
-    function fallbackCopy(text, msg) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); showToast(msg || 'Đã sao chép!'); } catch (e) { alert(text); }
-      ta.remove();
     }
 
     function updateSyncIndicator(state, text) {
@@ -396,6 +393,7 @@
       db.products.forEach(p => {
         p.category = (p.category === 'nong_san' || p.category === 'rau_cu') ? p.category : inferCategoryFromName(p.name);
         p.date = normalizeDateStr(p.date) || getTodayString();
+        if (!p.batchName) p.batchName = formatBatchFromDate(p.date);
         const imp = db.imports.find(i => i.productId === p.id);
         if (imp) {
           if (cleanNum(imp.qty) > 0 && !p.originalStock) p.originalStock = cleanNum(imp.qty);
@@ -414,7 +412,7 @@
             productId: p.id,
             productName: p.name,
             category: p.category,
-            batchName: p.batchName || 'Đợt 1',
+            batchName: p.batchName,
             unit: p.unit || '',
             qty: cleanNum(p.originalStock),
             totalCost: cleanNum(p.totalCost)
@@ -439,18 +437,21 @@
         if (s.paymentStatus !== 'debt') {
           s.paymentStatus = 'paid';
           s.paidAmount = s.totalRevenue;
+          s.paidDate = normalizeDateStr(s.paidDate) || s.date;
         } else {
           s.paidAmount = s.paidAmount !== undefined && s.paidAmount !== null ? cleanNum(s.paidAmount) : 0;
           if (s.paidAmount >= s.totalRevenue) {
             s.paymentStatus = 'paid';
             s.paidAmount = s.totalRevenue;
+            s.paidDate = normalizeDateStr(s.paidDate) || s.date;
+          } else {
+            s.paidDate = s.paidAmount > 0 ? (normalizeDateStr(s.paidDate) || s.date) : '';
           }
         }
         const unitCost = p.originalStock > 0 ? p.totalCost / p.originalStock : 0;
         s.totalCost = cleanNum(s.qty * unitCost);
         s.profit = cleanNum(s.totalRevenue - s.totalCost);
         s.actualUnitPrice = s.qty > 0 ? cleanNum(s.totalRevenue / s.qty) : 0;
-        s.marginPercent = s.totalRevenue > 0 ? ((s.profit / s.totalRevenue) * 100).toFixed(1) : '0.0';
         agg[p.id].soldQty = cleanNum(agg[p.id].soldQty + s.qty);
         agg[p.id].salesRev = cleanNum(agg[p.id].salesRev + s.totalRevenue);
       });
@@ -490,7 +491,7 @@
       updateDebtBadge();
     }
 
-    // Chỉ số chuẩn kế toán cho TỪNG ĐỢT NHẬP (Tách biệt hoàn toàn Biếu tặng khỏi Doanh thu)
+    // Chỉ số TỔNG THỂ của từng đợt nhập (dùng cho tab Nhập & Kho và báo cáo Toàn bộ)
     function getBatchMetrics(p) {
       const sales = db.sales.filter(s => s.productId === p.id);
       const giveaways = db.giveaways.filter(g => g.productId === p.id);
@@ -508,7 +509,6 @@
 
       const giveQty = cleanNum(giveaways.reduce((acc, g) => acc + cleanNum(g.qty), 0));
       const giveCost = cleanNum(giveaways.reduce((acc, g) => acc + cleanNum(g.costValue), 0));
-      const giveRefVal = cleanNum(giveaways.reduce((acc, g) => acc + getGiveawayRefValue(g), 0));
 
       const dmgQty = cleanNum(damaged.reduce((acc, d) => acc + cleanNum(d.qty), 0));
       const dmgCost = cleanNum(damaged.reduce((acc, d) => acc + cleanNum(d.costValue), 0));
@@ -516,105 +516,173 @@
       const stock = cleanNum(importQty - soldQty - giveQty - dmgQty);
       const stockValue = cleanNum(stock * avgImportPrice);
 
-      // 1. Lãi bán hàng thực (Chỉ tính hàng bán & hàng hỏng — KHÔNG cộng biếu tặng)
       const businessProfit = cleanNum(salesRev - soldCost - dmgCost);
-      // 2. Dòng tiền thực của lô (Tiền đã thu - Tổng vốn nhập)
       const cashFlow = cleanNum(collectedRev - importCost);
-
       const avgSalePrice = soldQty > 0 ? salesRev / soldQty : 0;
-      const denomCost = cleanNum(soldCost + dmgCost);
-      const roiPercent = denomCost > 0 ? (businessProfit / denomCost) * 100 : 0;
       const recoverPercent = importCost > 0 ? Math.min(Math.round((collectedRev / importCost) * 100), 100) : (collectedRev > 0 ? 100 : 0);
 
-      let status = 'selling';
-      if (stock <= 0) {
-        status = businessProfit >= 0 ? 'done_profit' : 'done_loss';
-      } else {
-        status = businessProfit >= 0 ? 'selling_profit' : 'selling_loss';
-      }
-
       return {
+        isMonthly: false,
+        isCarryover: false,
+        openingQty: 0, openingVal: 0,
         importQty, importCost, avgImportPrice,
         soldQty, salesRev, collectedRev, debtRev, soldCost,
-        giveQty, giveCost, giveRefVal,
+        giveQty, giveCost,
         dmgQty, dmgCost,
         stock, stockValue,
         businessProfit, cashFlow,
-        avgSalePrice, roiPercent, recoverPercent, status,
+        avgSalePrice, recoverPercent,
+        sales, giveaways, damaged,
+        relevantToMonth: true
+      };
+    }
+
+    // Chỉ số TÁCH RIÊNG THEO 1 THÁNG (YYYY-MM) cho từng đợt nhập (có tính hàng gối đầu từ tháng trước)
+    function getBatchMetricsForMonth(p, monthKey) {
+      if (!monthKey || monthKey === 'ALL') return getBatchMetrics(p);
+
+      const pMonth = getMonthOfDate(p.date);
+      const importQtyTotal = cleanNum(p.originalStock);
+      const importCostTotal = cleanNum(p.totalCost);
+      const avgImportPrice = importQtyTotal > 0 ? importCostTotal / importQtyTotal : 0;
+
+      if (pMonth > monthKey) {
+        return {
+          isMonthly: true, isCarryover: false, relevantToMonth: false,
+          openingQty: 0, openingVal: 0, importQty: 0, importCost: 0, avgImportPrice,
+          soldQty: 0, salesRev: 0, collectedRev: 0, debtRev: 0, soldCost: 0,
+          giveQty: 0, giveCost: 0, dmgQty: 0, dmgCost: 0,
+          stock: 0, stockValue: 0, businessProfit: 0, cashFlow: 0,
+          avgSalePrice: 0, recoverPercent: 0, sales: [], giveaways: [], damaged: []
+        };
+      }
+
+      const allSales = db.sales.filter(s => s.productId === p.id);
+      const allGive = db.giveaways.filter(g => g.productId === p.id);
+      const allDmg = db.damaged.filter(d => d.productId === p.id);
+
+      let openingQty = 0;
+      let importQty = 0;
+      let importCost = 0;
+      const isCarryover = pMonth < monthKey;
+
+      if (isCarryover) {
+        const soldBefore = allSales.filter(s => getMonthOfDate(s.date) < monthKey).reduce((a, s) => a + cleanNum(s.qty), 0);
+        const giveBefore = allGive.filter(g => getMonthOfDate(g.date) < monthKey).reduce((a, g) => a + cleanNum(g.qty), 0);
+        const dmgBefore = allDmg.filter(d => getMonthOfDate(d.date) < monthKey).reduce((a, d) => a + cleanNum(d.qty), 0);
+        openingQty = cleanNum(importQtyTotal - soldBefore - giveBefore - dmgBefore);
+      } else {
+        importQty = importQtyTotal;
+        importCost = importCostTotal;
+      }
+      const openingVal = cleanNum(openingQty * avgImportPrice);
+
+      const sales = allSales.filter(s => getMonthOfDate(s.date) === monthKey);
+      const giveaways = allGive.filter(g => getMonthOfDate(g.date) === monthKey);
+      const damaged = allDmg.filter(d => getMonthOfDate(d.date) === monthKey);
+
+      const soldQty = cleanNum(sales.reduce((a, s) => a + cleanNum(s.qty), 0));
+      const salesRev = cleanNum(sales.reduce((a, s) => a + cleanNum(s.totalRevenue), 0));
+      const soldCost = cleanNum(sales.reduce((a, s) => a + cleanNum(s.totalCost), 0));
+      const debtRev = cleanNum(sales.reduce((a, s) => a + getSaleDebt(s), 0));
+
+      const collectedRev = cleanNum(
+        allSales
+          .filter(s => getSaleCollected(s) > 0 && getMonthOfDate(getSalePayDate(s)) === monthKey)
+          .reduce((a, s) => a + getSaleCollected(s), 0)
+      );
+
+      const giveQty = cleanNum(giveaways.reduce((a, g) => a + cleanNum(g.qty), 0));
+      const giveCost = cleanNum(giveaways.reduce((a, g) => a + cleanNum(g.costValue), 0));
+
+      const dmgQty = cleanNum(damaged.reduce((a, d) => a + cleanNum(d.qty), 0));
+      const dmgCost = cleanNum(damaged.reduce((a, d) => a + cleanNum(d.costValue), 0));
+
+      const stock = cleanNum(openingQty + importQty - soldQty - giveQty - dmgQty);
+      const stockValue = cleanNum(stock * avgImportPrice);
+
+      const businessProfit = cleanNum(salesRev - soldCost - dmgCost);
+      const cashFlow = cleanNum(collectedRev - importCost);
+      const avgSalePrice = soldQty > 0 ? salesRev / soldQty : 0;
+      const relevantToMonth = importQty > 0 || openingQty > 0 || soldQty > 0 || giveQty > 0 || dmgQty > 0 || collectedRev > 0;
+
+      return {
+        isMonthly: true,
+        isCarryover,
+        relevantToMonth,
+        openingQty, openingVal,
+        importQty, importCost, avgImportPrice,
+        soldQty, salesRev, collectedRev, debtRev, soldCost,
+        giveQty, giveCost,
+        dmgQty, dmgCost,
+        stock, stockValue,
+        businessProfit, cashFlow,
+        avgSalePrice, recoverPercent: 0,
         sales, giveaways, damaged
       };
     }
 
-    // Tổng hợp tài chính chuẩn 3 chỉ số (All-time hoặc theo 1 tháng YYYY-MM)
+    // Tổng hợp tài chính chuẩn 3 chỉ số + Xuất-Nhập-Tồn (Toàn bộ hoặc tách riêng chuẩn 1 tháng)
     function computeFinancialSummary(monthKey) {
       const isAll = !monthKey || monthKey === 'ALL';
       const validProdMap = {};
       db.products.forEach(p => { validProdMap[p.id] = p; });
 
-      const imports = db.imports.filter(i => isAll || normalizeDateStr(i.date).startsWith(monthKey));
-      const sales = db.sales.filter(s => validProdMap[s.productId] && (isAll || normalizeDateStr(s.date).startsWith(monthKey)));
-      const giveaways = db.giveaways.filter(g => validProdMap[g.productId] && (isAll || normalizeDateStr(g.date).startsWith(monthKey)));
-      const damaged = db.damaged.filter(d => validProdMap[d.productId] && (isAll || normalizeDateStr(d.date).startsWith(monthKey)));
-      const expenses = db.expenses.filter(e => isAll || normalizeDateStr(e.date).startsWith(monthKey));
-
       const makeBucket = () => ({
-        importCost: 0, salesRev: 0, collectedRev: 0, debtRev: 0,
-        soldCost: 0, dmgCost: 0, giveCost: 0, giveRefVal: 0,
-        stockValue: 0, expenseCost: 0, businessProfit: 0, cashFlow: 0
+        openingStockValue: 0,
+        importCost: 0,
+        salesRev: 0,
+        collectedRev: 0,
+        priorDebtCollected: 0,
+        debtRev: 0,
+        soldCost: 0,
+        dmgCost: 0,
+        giveCost: 0,
+        stockValue: 0,
+        expenseCost: 0,
+        businessProfit: 0,
+        cashFlow: 0
       });
       const stats = { total: makeBucket(), nong_san: makeBucket(), rau_cu: makeBucket() };
 
-      imports.forEach(i => {
-        const c = cleanNum(i.totalCost);
-        const ck = getImportCategory(i);
-        stats.total.importCost = cleanNum(stats.total.importCost + c);
-        stats[ck].importCost = cleanNum(stats[ck].importCost + c);
-      });
-
-      sales.forEach(s => {
-        const p = validProdMap[s.productId];
+      db.products.forEach(p => {
         const ck = getProductCategory(p);
-        const rev = cleanNum(s.totalRevenue);
-        const col = getSaleCollected(s);
-        const debt = cleanNum(rev - col);
-        const cogs = cleanNum(s.totalCost);
+        const m = isAll ? getBatchMetrics(p) : getBatchMetricsForMonth(p, monthKey);
+        if (!m.relevantToMonth) return;
+
         [stats.total, stats[ck]].forEach(b => {
-          b.salesRev = cleanNum(b.salesRev + rev);
-          b.collectedRev = cleanNum(b.collectedRev + col);
-          b.debtRev = cleanNum(b.debtRev + debt);
-          b.soldCost = cleanNum(b.soldCost + cogs);
+          b.openingStockValue = cleanNum(b.openingStockValue + m.openingVal);
+          b.importCost = cleanNum(b.importCost + m.importCost);
+          b.salesRev = cleanNum(b.salesRev + m.salesRev);
+          b.soldCost = cleanNum(b.soldCost + m.soldCost);
+          b.dmgCost = cleanNum(b.dmgCost + m.dmgCost);
+          b.giveCost = cleanNum(b.giveCost + m.giveCost);
+          b.stockValue = cleanNum(b.stockValue + m.stockValue);
+          b.debtRev = cleanNum(b.debtRev + m.debtRev);
         });
       });
 
-      damaged.forEach(d => {
-        const p = validProdMap[d.productId];
+      db.sales.forEach(s => {
+        const p = validProdMap[s.productId];
+        if (!p) return;
+        const col = getSaleCollected(s);
+        if (col <= 0) return;
         const ck = getProductCategory(p);
-        const c = cleanNum(d.costValue);
-        stats.total.dmgCost = cleanNum(stats.total.dmgCost + c);
-        stats[ck].dmgCost = cleanNum(stats[ck].dmgCost + c);
+        const payMonth = getMonthOfDate(getSalePayDate(s));
+        const saleMonth = getMonthOfDate(s.date);
+        if (isAll || payMonth === monthKey) {
+          stats.total.collectedRev = cleanNum(stats.total.collectedRev + col);
+          stats[ck].collectedRev = cleanNum(stats[ck].collectedRev + col);
+          if (!isAll && saleMonth < monthKey) {
+            stats.total.priorDebtCollected = cleanNum(stats.total.priorDebtCollected + col);
+            stats[ck].priorDebtCollected = cleanNum(stats[ck].priorDebtCollected + col);
+          }
+        }
       });
 
-      giveaways.forEach(g => {
-        const p = validProdMap[g.productId];
-        const ck = getProductCategory(p);
-        const c = cleanNum(g.costValue);
-        const ref = getGiveawayRefValue(g);
-        stats.total.giveCost = cleanNum(stats.total.giveCost + c);
-        stats[ck].giveCost = cleanNum(stats[ck].giveCost + c);
-        stats.total.giveRefVal = cleanNum(stats.total.giveRefVal + ref);
-        stats[ck].giveRefVal = cleanNum(stats[ck].giveRefVal + ref);
-      });
-
+      const expenses = db.expenses.filter(e => isAll || getMonthOfDate(e.date) === monthKey);
       expenses.forEach(e => {
         stats.total.expenseCost = cleanNum(stats.total.expenseCost + cleanNum(e.amount));
-      });
-
-      db.products.forEach(p => {
-        const ck = getProductCategory(p);
-        const unitCost = p.originalStock > 0 ? p.totalCost / p.originalStock : 0;
-        const val = cleanNum(p.currentStock * unitCost);
-        stats.total.stockValue = cleanNum(stats.total.stockValue + val);
-        stats[ck].stockValue = cleanNum(stats[ck].stockValue + val);
       });
 
       ['total', 'nong_san', 'rau_cu'].forEach(k => {
@@ -623,7 +691,22 @@
         b.cashFlow = cleanNum(b.collectedRev - b.importCost - b.expenseCost);
       });
 
-      return { isAll, stats, salesCount: sales.length, importsCount: imports.length, expensesCount: expenses.length };
+      return { isAll, monthKey: isAll ? 'ALL' : monthKey, stats };
+    }
+
+    function getAvailableMonths() {
+      const monthsSet = new Set();
+      db.products.forEach(p => { const m = getMonthOfDate(p.date); if (m) monthsSet.add(m); });
+      db.imports.forEach(i => { const m = getMonthOfDate(i.date); if (m) monthsSet.add(m); });
+      db.sales.forEach(s => {
+        const m1 = getMonthOfDate(s.date); if (m1) monthsSet.add(m1);
+        const m2 = getMonthOfDate(s.paidDate); if (m2) monthsSet.add(m2);
+      });
+      db.giveaways.forEach(g => { const m = getMonthOfDate(g.date); if (m) monthsSet.add(m); });
+      db.damaged.forEach(d => { const m = getMonthOfDate(d.date); if (m) monthsSet.add(m); });
+      db.expenses.forEach(e => { const m = getMonthOfDate(e.date); if (m) monthsSet.add(m); });
+      if (db.products.length > 0) monthsSet.add(getCurrentMonthKey());
+      return Array.from(monthsSet).sort().reverse();
     }
 
     function buildGroupedProductOptions(products) {
@@ -634,7 +717,7 @@
         if (items.length === 0) return '';
         const cat = CATEGORIES[catKey];
         const opts = items.map(p =>
-          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.batchName || 'Đợt 1')}) — Tồn: ${formatNum(p.currentStock)} ${escapeHtml(p.unit)}</option>`
+          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.batchName || formatBatchFromDate(p.date))}) — Tồn: ${formatNum(p.currentStock)} ${escapeHtml(p.unit)}</option>`
         ).join('');
         return `<optgroup label="${cat.emoji} ${cat.label}">${opts}</optgroup>`;
       }).join('');
@@ -846,34 +929,68 @@
       e.target.value = '';
     }
 
-    function exportCsvReport() {
+    function exportCsvReport(monthKey) {
+      const targetMonth = monthKey || selectedReportMonth || 'ALL';
+      const isAll = targetMonth === 'ALL';
       const escCsv = v => '"' + safeStr(v).replace(/"/g, '""') + '"';
+
       const rows = [
-        ['Ngày nhập', 'Danh mục', 'Sản phẩm', 'Đợt', 'ĐVT', 'SL Nhập', 'SL Bán', 'SL Biếu', 'SL Hỏng', 'SL Tồn', 'Tổng vốn nhập', 'Giá nhập TB', 'Tiền bán hàng', 'Tiền đã thu', 'Khách nợ', 'Vốn hàng bán', 'Vốn hàng hỏng', 'Vốn hàng biếu', 'Vốn tồn kho', 'Lãi bán hàng thực', 'Dòng tiền lô (Thu - Chi)']
+        isAll
+          ? ['Ngày nhập', 'Danh mục', 'Sản phẩm', 'Đợt', 'ĐVT', 'SL Nhập', 'SL Bán', 'SL Biếu', 'SL Hỏng', 'SL Tồn', 'Tổng vốn nhập', 'Giá nhập TB', 'Tiền bán hàng', 'Tiền đã thu', 'Khách nợ', 'Vốn hàng bán', 'Vốn hàng hỏng', 'Vốn hàng biếu', 'Vốn tồn kho', 'Lãi bán hàng thực']
+          : ['Kỳ báo cáo', 'Ngày nhập lô', 'Danh mục', 'Sản phẩm', 'Đợt', 'ĐVT', 'SL Tồn đầu tháng', 'SL Nhập trong tháng', 'SL Bán trong tháng', 'SL Biếu trong tháng', 'SL Hỏng trong tháng', 'SL Tồn cuối tháng', 'Vốn tồn đầu', 'Vốn nhập tháng', 'Tiền bán tháng', 'Tiền thu trong tháng', 'Vốn hàng bán', 'Vốn hàng hỏng', 'Vốn hàng biếu', 'Vốn tồn cuối', 'Lãi bán thực trong tháng']
       ];
+
       db.products.forEach(p => {
-        const m = getBatchMetrics(p);
+        const m = isAll ? getBatchMetrics(p) : getBatchMetricsForMonth(p, targetMonth);
+        if (!m.relevantToMonth) return;
         const cat = CATEGORIES[getProductCategory(p)].label;
-        rows.push([
-          normalizeDateStr(p.date), cat, p.name, p.batchName || 'Đợt 1', p.unit,
-          m.importQty, m.soldQty, m.giveQty, m.dmgQty, m.stock,
-          Math.round(m.importCost), Math.round(m.avgImportPrice),
-          Math.round(m.salesRev), Math.round(m.collectedRev), Math.round(m.debtRev),
-          Math.round(m.soldCost), Math.round(m.dmgCost), Math.round(m.giveCost), Math.round(m.stockValue),
-          Math.round(m.businessProfit), Math.round(m.cashFlow)
-        ]);
+        if (isAll) {
+          rows.push([
+            normalizeDateStr(p.date), cat, p.name, p.batchName || formatBatchFromDate(p.date), p.unit,
+            m.importQty, m.soldQty, m.giveQty, m.dmgQty, m.stock,
+            Math.round(m.importCost), Math.round(m.avgImportPrice),
+            Math.round(m.salesRev), Math.round(m.collectedRev), Math.round(m.debtRev),
+            Math.round(m.soldCost), Math.round(m.dmgCost), Math.round(m.giveCost), Math.round(m.stockValue),
+            Math.round(m.businessProfit)
+          ]);
+        } else {
+          rows.push([
+            formatMonthLabel(targetMonth), normalizeDateStr(p.date), cat, p.name, p.batchName || formatBatchFromDate(p.date), p.unit,
+            m.openingQty, m.importQty, m.soldQty, m.giveQty, m.dmgQty, m.stock,
+            Math.round(m.openingVal), Math.round(m.importCost),
+            Math.round(m.salesRev), Math.round(m.collectedRev),
+            Math.round(m.soldCost), Math.round(m.dmgCost), Math.round(m.giveCost), Math.round(m.stockValue),
+            Math.round(m.businessProfit)
+          ]);
+        }
       });
+
+      const summary = computeFinancialSummary(targetMonth).stats.total;
+      rows.push([]);
+      rows.push(['TỔNG KẾT ' + formatMonthLabel(targetMonth).toUpperCase()]);
+      if (!isAll) rows.push(['Vốn tồn đầu tháng', Math.round(summary.openingStockValue)]);
+      rows.push(['Vốn nhập trong kỳ', Math.round(summary.importCost)]);
+      rows.push(['Doanh thu bán hàng', Math.round(summary.salesRev)]);
+      rows.push(['Tiền mặt đã thu trong kỳ', Math.round(summary.collectedRev)]);
+      rows.push(['Vốn hàng đã bán', Math.round(summary.soldCost)]);
+      rows.push(['Vốn hàng hư hỏng (đã trừ vào lãi)', Math.round(summary.dmgCost)]);
+      rows.push(['Chi phí ngoài (đã trừ vào lãi)', Math.round(summary.expenseCost)]);
+      rows.push(['Vốn hàng biếu tặng (tách riêng)', Math.round(summary.giveCost)]);
+      rows.push(['Vốn tồn cuối kỳ', Math.round(summary.stockValue)]);
+      rows.push(['LÃI KINH DOANH THỰC', Math.round(summary.businessProfit)]);
+      rows.push(['DÒNG TIỀN MẶT (THU - CHI)', Math.round(summary.cashFlow)]);
+
       const csv = '\uFEFF' + rows.map(r => r.map(escCsv).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `baocao_banhang_${getTodayString()}.csv`;
+      a.download = isAll ? `baocao_toanbo_${getTodayString()}.csv` : `baocao_thang_${targetMonth}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast('Đã xuất file Excel (.CSV) chuẩn tiếng Việt!');
+      showToast(isAll ? 'Đã xuất Excel toàn bộ (.CSV)' : `Đã xuất Excel ${formatMonthLabel(targetMonth)}`);
     }
 
     // ===================== MODAL EDIT HELPERS =====================
@@ -914,7 +1031,7 @@
           <div class="grid grid-cols-3 gap-2">
             <div>
               <label class="block text-slate-500 mb-1">Tên đợt</label>
-              <input type="text" id="eb-batch" value="${escapeHtml(p.batchName || 'Đợt 1')}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+              <input type="text" id="eb-batch" value="${escapeHtml(p.batchName || formatBatchFromDate(p.date))}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
             </div>
             <div>
               <label class="block text-slate-500 mb-1">Đơn vị</label>
@@ -952,9 +1069,9 @@
       if (newQty <= 0) { alert('Số lượng nhập phải lớn hơn 0!'); return; }
       p.name = document.getElementById('eb-name').value.trim();
       p.category = document.getElementById('eb-cat').value;
-      p.batchName = document.getElementById('eb-batch').value.trim() || 'Đợt 1';
-      p.unit = document.getElementById('eb-unit').value.trim();
       p.date = document.getElementById('eb-date').value;
+      p.batchName = document.getElementById('eb-batch').value.trim() || formatBatchFromDate(p.date);
+      p.unit = document.getElementById('eb-unit').value.trim();
       p.originalStock = newQty;
       p.totalCost = cleanNum(document.getElementById('eb-cost').value);
       closeEditModal();
@@ -967,6 +1084,7 @@
       if (!s) return;
       const p = db.products.find(x => x.id === s.productId);
       const isDebt = s.paymentStatus === 'debt';
+      const payDateVal = normalizeDateStr(s.paidDate) || normalizeDateStr(s.date);
       openEditModal(`
         <div class="flex justify-between items-center">
           <h3 class="font-bold text-base text-slate-900">Sửa đơn bán hàng</h3>
@@ -997,9 +1115,13 @@
               </select>
             </div>
             <div>
-              <label class="block text-slate-500 mb-1">Tên khách hàng</label>
-              <input type="text" id="es-customer" value="${escapeHtml(s.customerName || '')}" placeholder="Tùy chọn..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+              <label class="block text-slate-500 mb-1">Ngày thu tiền</label>
+              <input type="date" id="es-paid-date" value="${payDateVal}" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-sm">
             </div>
+          </div>
+          <div>
+            <label class="block text-slate-500 mb-1">Tên khách hàng</label>
+            <input type="text" id="es-customer" value="${escapeHtml(s.customerName || '')}" placeholder="Tùy chọn..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
           </div>
           <div id="es-paid-wrap" class="${isDebt ? '' : 'hidden'}">
             <label class="block text-slate-500 mb-1">Đã trả trước một phần (VND)</label>
@@ -1024,10 +1146,13 @@
       s.totalRevenue = cleanNum(document.getElementById('es-rev').value);
       s.paymentStatus = document.getElementById('es-status').value;
       s.customerName = document.getElementById('es-customer').value.trim();
+      const inputPaidDate = document.getElementById('es-paid-date').value;
       if (s.paymentStatus === 'debt') {
         s.paidAmount = Math.min(s.totalRevenue, Math.max(0, cleanNum(document.getElementById('es-paid').value)));
+        s.paidDate = s.paidAmount > 0 ? (inputPaidDate || s.date) : '';
       } else {
         s.paidAmount = s.totalRevenue;
+        s.paidDate = inputPaidDate || s.date;
       }
       closeEditModal();
       saveDB('Đã cập nhật đơn bán!');
@@ -1038,7 +1163,6 @@
       const g = db.giveaways.find(x => x.id === id);
       if (!g) return;
       const p = db.products.find(x => x.id === g.productId);
-      const val = g.giftValue !== undefined && g.giftValue !== null && g.giftValue !== '' ? Math.round(cleanNum(g.giftValue)) : '';
       openEditModal(`
         <div class="flex justify-between items-center">
           <h3 class="font-bold text-base text-slate-900">Sửa lượt biếu tặng</h3>
@@ -1059,10 +1183,6 @@
           <div>
             <label class="block text-slate-500 mb-1">Ghi chú (Biếu ai / Dịp gì)</label>
             <input type="text" id="eg-note" value="${escapeHtml(g.note || '')}" placeholder="VD: Biếu nội ngoại..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
-          </div>
-          <div>
-            <label class="block text-slate-500 mb-1">Giá trị tham khảo (tùy chọn — không cộng doanh thu)</label>
-            <input type="number" min="0" id="eg-val" value="${val}" placeholder="Bỏ trống cũng được" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
             <span class="text-[10px] text-slate-400 mt-1 block">Vốn lô này tự tính: ${formatMoneyShort(g.costValue)}</span>
           </div>
           <div class="grid grid-cols-2 gap-2 pt-1">
@@ -1081,8 +1201,6 @@
       if (qty <= 0) { alert('Số lượng phải lớn hơn 0!'); return; }
       g.date = document.getElementById('eg-date').value;
       g.qty = qty;
-      const rawVal = document.getElementById('eg-val').value.trim();
-      g.giftValue = rawVal === '' ? '' : cleanNum(rawVal);
       g.note = document.getElementById('eg-note').value.trim();
       closeEditModal();
       saveDB('Đã cập nhật lượt biếu tặng!');
@@ -1203,7 +1321,7 @@
         else if (tab === 'products') { titleEl.innerText = 'Nhập hàng & Tồn kho'; renderProducts(); }
         else if (tab === 'sales') { titleEl.innerText = 'Bán hàng & Công nợ'; renderSales(); }
         else if (tab === 'ops') { titleEl.innerText = 'Biếu · Hỏng · Chi phí'; renderOps(); }
-        else if (tab === 'reports') { titleEl.innerText = 'Báo cáo Tài chính'; renderReports(); }
+        else if (tab === 'reports') { titleEl.innerText = 'Báo cáo theo tháng'; renderReports(); }
       } catch (err) {
         console.error(err);
         document.getElementById('app-content').innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-2xl p-4 text-xs"><b>Lỗi hiển thị:</b> ${escapeHtml(err.message)}</div>`;
@@ -1241,7 +1359,7 @@
             </div>
             <p class="text-2xl font-black mt-1 tracking-tight">${formatSignedMoney(t.businessProfit)}</p>
             <p class="text-[10px] opacity-90 mt-1">
-              Tiền bán (${formatMoneyShort(t.salesRev)}) − Vốn hàng bán (${formatMoneyShort(t.soldCost)}) ${t.dmgCost > 0 ? `− Hỏng (${formatMoneyShort(t.dmgCost)})` : ''} ${t.expenseCost > 0 ? `− Chi phí (${formatMoneyShort(t.expenseCost)})` : ''}
+              Tiền bán (${formatMoneyShort(t.salesRev)}) − Vốn bán (${formatMoneyShort(t.soldCost)}) ${t.dmgCost > 0 ? `− Hỏng (${formatMoneyShort(t.dmgCost)})` : ''} ${t.expenseCost > 0 ? `− Chi phí (${formatMoneyShort(t.expenseCost)})` : ''}
             </p>
           </div>
 
@@ -1250,7 +1368,9 @@
             <div class="rounded-2xl p-3 border ${isCashPos ? 'bg-blue-50/70 border-blue-100' : 'bg-amber-50/80 border-amber-200/70'}">
               <span class="text-[10px] font-bold text-slate-500 block">2. Tiền mặt thực (Thu − Chi)</span>
               <p class="text-base font-black mt-0.5 ${isCashPos ? 'text-ios-blue' : 'text-amber-700'}">${formatSignedMoney(t.cashFlow)}</p>
-              <span class="text-[9px] text-slate-500 block mt-0.5 leading-tight">Đã thu ${formatMoneyShort(t.collectedRev)} − Nhập & Chi ${formatMoneyShort(t.importCost + t.expenseCost)}</span>
+              <span class="text-[9px] text-slate-500 block mt-0.5 leading-tight">
+                Đã thu ${formatMoneyShort(t.collectedRev)} − Nhập & Chi ${formatMoneyShort(t.importCost + t.expenseCost)}
+              </span>
             </div>
             <div class="rounded-2xl p-3 border bg-pink-50/60 border-pink-100">
               <span class="text-[10px] font-bold text-slate-500 block">3. Vốn hàng biếu tặng</span>
@@ -1259,11 +1379,11 @@
             </div>
           </div>
 
-          <!-- Hộp giải thích "Tiền đang nằm ở đâu?" -->
+          <!-- Hộp giải thích "Tiền & Tồn kho" -->
           <div class="bg-slate-50 rounded-2xl border border-slate-200/70 overflow-hidden">
             <button type="button" onclick="toggleMoneyBridge()" class="w-full px-3 py-2 flex items-center justify-between text-left">
               <span class="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                <i data-lucide="wallet" class="w-3.5 h-3.5 text-ios-blue"></i> Tiền của bạn đang nằm ở đâu?
+                <i data-lucide="wallet" class="w-3.5 h-3.5 text-ios-blue"></i> ${summary.isAll ? 'Tiền của bạn đang nằm ở đâu?' : 'Xuất – Nhập – Tồn & Chi tiết tháng'}
               </span>
               <i data-lucide="${showMoneyBridge ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5 text-slate-400"></i>
             </button>
@@ -1291,11 +1411,24 @@
                 </div>
               </div>
             ` : `
-              <div class="px-3 pb-3 pt-1 border-t border-slate-200/60 space-y-1 text-[11px] text-slate-600">
-                <div class="flex justify-between"><span>Tiền nhập hàng trong tháng:</span><b class="text-slate-800">${formatMoneyShort(t.importCost)}</b></div>
-                <div class="flex justify-between"><span>Tiền bán đã thu / Khách nợ tháng này:</span><span><b class="text-ios-blue">${formatMoneyShort(t.collectedRev)}</b> / <b class="text-ios-red">${formatMoneyShort(t.debtRev)}</b></span></div>
-                <div class="flex justify-between"><span>Hao hụt hỏng / Chi phí ngoài:</span><span><b class="text-ios-orange">${formatMoneyShort(t.dmgCost)}</b> / <b class="text-ios-purple">${formatMoneyShort(t.expenseCost)}</b></span></div>
-                <p class="text-[10px] text-slate-400 pt-1">💡 Chênh lệch giữa Lãi tháng và Tiền mặt tháng là do hàng nhập gối đầu qua tháng khác. Chọn <b>Tất cả thời gian</b> để đối soát khớp 100% với tồn kho.</p>
+              <div class="px-3 pb-3 pt-1 border-t border-slate-200/60 space-y-1.5 text-[11px] text-slate-600">
+                <div class="bg-white rounded-xl p-2.5 border border-slate-200/60 space-y-1">
+                  <p class="text-[10px] font-bold uppercase text-slate-400">Dòng vốn hàng hóa (Xuất – Nhập – Tồn)</p>
+                  <div class="flex justify-between"><span>Tồn đầu tháng (tháng trước chuyển sang):</span><b class="text-slate-800">${formatMoneyShort(t.openingStockValue)}</b></div>
+                  <div class="flex justify-between"><span>+ Nhập hàng mới trong tháng:</span><b class="text-ios-blue">+${formatMoneyShort(t.importCost)}</b></div>
+                  <div class="flex justify-between"><span>− Vốn hàng đã bán trong tháng:</span><b class="text-slate-700">−${formatMoneyShort(t.soldCost)}</b></div>
+                  <div class="flex justify-between"><span>− Vốn hàng hỏng / Biếu tặng trong tháng:</span><span><b class="text-ios-orange">−${formatMoneyShort(t.dmgCost)}</b> / <b class="text-ios-pink">−${formatMoneyShort(t.giveCost)}</b></span></div>
+                  <div class="flex justify-between pt-1 border-t border-dashed border-slate-200 font-extrabold text-slate-900">
+                    <span>= Vốn tồn cuối tháng (chuyển sang tháng sau):</span>
+                    <span>${formatMoneyShort(t.stockValue)}</span>
+                  </div>
+                </div>
+                <div class="space-y-1 pt-0.5">
+                  <div class="flex justify-between"><span>Tiền đã thu trong tháng:</span><b class="text-ios-blue">${formatMoneyShort(t.collectedRev)}</b></div>
+                  ${t.priorDebtCollected > 0 ? `<div class="flex justify-between text-[10px] text-slate-500"><span>(Trong đó thu nợ từ tháng trước):</span><b>${formatMoneyShort(t.priorDebtCollected)}</b></div>` : ''}
+                  <div class="flex justify-between"><span>Đơn tháng này hiện còn khách nợ:</span><b class="${t.debtRev > 0 ? 'text-ios-red' : 'text-slate-400'}">${formatMoneyShort(t.debtRev)}</b></div>
+                  <div class="flex justify-between"><span>Chi phí ngoài phát sinh trong tháng:</span><b class="text-ios-purple">${formatMoneyShort(t.expenseCost)}</b></div>
+                </div>
               </div>
             `) : ''}
           </div>
@@ -1307,15 +1440,28 @@
     function renderDashboard() {
       const container = document.getElementById('app-content');
       const today = getTodayString();
-      const todaySales = db.sales.filter(s => db.products.some(p => p.id === s.productId) && normalizeDateStr(s.date) === today);
-      const todayRev = todaySales.reduce((acc, s) => acc + cleanNum(s.totalRevenue), 0);
-      const todayProfit = todaySales.reduce((acc, s) => acc + cleanNum(s.profit), 0);
-      const todayCollected = todaySales.reduce((acc, s) => acc + getSaleCollected(s), 0);
+      const validProdMap = {};
+      db.products.forEach(p => { validProdMap[p.id] = p; });
 
+      const todaySales = db.sales.filter(s => validProdMap[s.productId] && normalizeDateStr(s.date) === today);
+      const todayRev = todaySales.reduce((acc, s) => acc + cleanNum(s.totalRevenue), 0);
+      const todaySoldCost = todaySales.reduce((acc, s) => acc + cleanNum(s.totalCost), 0);
+      const todayDmgCost = db.damaged.filter(d => validProdMap[d.productId] && normalizeDateStr(d.date) === today)
+        .reduce((acc, d) => acc + cleanNum(d.costValue), 0);
+      const todayExpCost = db.expenses.filter(e => normalizeDateStr(e.date) === today)
+        .reduce((acc, e) => acc + cleanNum(e.amount), 0);
+      const todayNetProfit = cleanNum(todayRev - todaySoldCost - todayDmgCost - todayExpCost);
+
+      const todayCollected = db.sales
+        .filter(s => validProdMap[s.productId] && getSaleCollected(s) > 0 && getSalePayDate(s) === today)
+        .reduce((acc, s) => acc + getSaleCollected(s), 0);
+
+      const currentMonth = getCurrentMonthKey();
+      const monthSummary = computeFinancialSummary(currentMonth);
       const allSummary = computeFinancialSummary('ALL');
 
       const alerts = [];
-      const debtSales = db.sales.filter(s => db.products.some(p => p.id === s.productId) && getSaleDebt(s) > 0);
+      const debtSales = db.sales.filter(s => validProdMap[s.productId] && getSaleDebt(s) > 0);
       if (debtSales.length > 0) {
         const totalDebt = debtSales.reduce((a, s) => a + getSaleDebt(s), 0);
         alerts.push({
@@ -1343,38 +1489,8 @@
         });
       }
 
-      const last7 = [];
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const rev = db.sales.filter(s => db.products.some(p => p.id === s.productId) && normalizeDateStr(s.date) === key)
-          .reduce((a, s) => a + cleanNum(s.totalRevenue), 0);
-        last7.push({ key, label: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`, rev });
-      }
-      const maxRev7 = Math.max(...last7.map(x => x.rev), 1);
-
-      let html = `
+      const html = `
         <div class="space-y-4">
-          <div class="grid grid-cols-4 gap-2">
-            <button onclick="showAddProductForm=true;importFormMode='trip';switchTab('products')" class="bg-white border border-slate-200/80 rounded-2xl p-2.5 flex flex-col items-center gap-1 shadow-sm active:scale-95 transition-transform">
-              <span class="w-8 h-8 rounded-xl bg-blue-50 text-ios-blue flex items-center justify-center"><i data-lucide="truck" class="w-4 h-4"></i></span>
-              <span class="text-[10px] font-bold text-slate-700 text-center leading-tight">Nhập chuyến</span>
-            </button>
-            <button onclick="salesSubTab='list';switchTab('sales')" class="bg-white border border-slate-200/80 rounded-2xl p-2.5 flex flex-col items-center gap-1 shadow-sm active:scale-95 transition-transform">
-              <span class="w-8 h-8 rounded-xl bg-emerald-50 text-ios-green flex items-center justify-center"><i data-lucide="shopping-bag" class="w-4 h-4"></i></span>
-              <span class="text-[10px] font-bold text-slate-700 text-center leading-tight">Bán hàng</span>
-            </button>
-            <button onclick="opsSubTab='expenses';switchTab('ops')" class="bg-white border border-slate-200/80 rounded-2xl p-2.5 flex flex-col items-center gap-1 shadow-sm active:scale-95 transition-transform">
-              <span class="w-8 h-8 rounded-xl bg-purple-50 text-ios-purple flex items-center justify-center"><i data-lucide="receipt" class="w-4 h-4"></i></span>
-              <span class="text-[10px] font-bold text-slate-700 text-center leading-tight">Chi phí</span>
-            </button>
-            <button onclick="quickPullSheet()" class="bg-white border border-slate-200/80 rounded-2xl p-2.5 flex flex-col items-center gap-1 shadow-sm active:scale-95 transition-transform">
-              <span class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="download-cloud" class="w-4 h-4"></i></span>
-              <span class="text-[10px] font-bold text-slate-700 text-center leading-tight">Tải Sheet</span>
-            </button>
-          </div>
-
           <div class="bg-slate-900 text-white rounded-3xl p-4 shadow-md">
             <div class="flex justify-between items-center mb-2">
               <span class="text-xs font-bold text-slate-300 flex items-center gap-1.5">
@@ -1388,17 +1504,32 @@
                 <span class="text-sm font-black">${formatMoneyShort(todayRev)}</span>
               </div>
               <div class="bg-white/10 rounded-2xl p-2.5">
-                <span class="text-[9px] text-slate-300 block">Đã thu tiền</span>
+                <span class="text-[9px] text-slate-300 block">Tiền đã thu</span>
                 <span class="text-sm font-black text-sky-300">${formatMoneyShort(todayCollected)}</span>
               </div>
               <div class="bg-white/10 rounded-2xl p-2.5">
-                <span class="text-[9px] text-slate-300 block">Lãi gộp bán</span>
-                <span class="text-sm font-black ${todayProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${formatSignedMoney(todayProfit)}</span>
+                <span class="text-[9px] text-slate-300 block">Lãi thực hôm nay</span>
+                <span class="text-sm font-black ${todayNetProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${formatSignedMoney(todayNetProfit)}</span>
               </div>
             </div>
+            ${(todayDmgCost > 0 || todayExpCost > 0) ? `
+              <p class="text-[10px] text-slate-300 mt-2 text-center">
+                Đã trừ: ${todayDmgCost > 0 ? `Hỏng ${formatMoneyShort(todayDmgCost)}` : ''}${todayDmgCost > 0 && todayExpCost > 0 ? ' • ' : ''}${todayExpCost > 0 ? `Chi phí ${formatMoneyShort(todayExpCost)}` : ''}
+              </p>
+            ` : ''}
           </div>
 
-          ${renderThreeNumberCard(allSummary, 'Toàn bộ đến nay')}
+          <div onclick="selectedReportMonth='${escapeHtml(currentMonth)}';reportMode='summary';switchTab('reports')" class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 flex items-center justify-between gap-2 cursor-pointer active:bg-slate-50">
+            <div>
+              <span class="text-[10px] font-bold uppercase text-slate-400 block">${formatMonthLabel(currentMonth)} (Tháng này)</span>
+              <p class="text-xs text-slate-600 mt-0.5">
+                Bán: <b class="text-slate-900">${formatMoneyShort(monthSummary.stats.total.salesRev)}</b> • Lãi thực: <b class="${monthSummary.stats.total.businessProfit >= 0 ? 'text-emerald-600' : 'text-ios-red'}">${formatSignedMoney(monthSummary.stats.total.businessProfit)}</b>
+              </p>
+            </div>
+            <span class="text-[11px] font-bold text-ios-blue flex items-center gap-0.5 shrink-0">
+              Chi tiết <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </span>
+          </div>
 
           ${alerts.length > 0 ? `
             <div class="space-y-2">
@@ -1414,61 +1545,48 @@
             </div>
           ` : ''}
 
-          <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80">
-            <div class="flex justify-between items-center mb-3">
-              <h3 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                <i data-lucide="trending-up" class="w-4 h-4 text-ios-green"></i> Doanh thu 7 ngày gần nhất
-              </h3>
-              <span class="text-[10px] font-semibold text-slate-400">Tổng: ${formatMoneyShort(last7.reduce((a, x) => a + x.rev, 0))}</span>
-            </div>
-            <div class="grid grid-cols-7 gap-1.5 items-end h-28 pt-4">
-              ${last7.map(item => {
-                const pct = item.rev > 0 ? Math.max(10, Math.round((item.rev / maxRev7) * 100)) : 4;
-                const isToday = item.key === today;
-                return `
-                  <div class="flex flex-col items-center justify-end h-full gap-1">
-                    <span class="text-[8px] font-bold text-slate-500 truncate max-w-full">${item.rev > 0 ? Math.round(item.rev / 1000) + 'k' : ''}</span>
-                    <div class="w-full bg-slate-100 rounded-lg h-16 flex items-end overflow-hidden">
-                      <div class="w-full rounded-t-lg transition-all ${isToday ? 'bg-ios-blue' : (item.rev > 0 ? 'bg-emerald-500' : 'bg-slate-200')}" style="height:${pct}%"></div>
-                    </div>
-                    <span class="text-[9px] ${isToday ? 'font-black text-ios-blue' : 'text-slate-400'}">${item.label}</span>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
+          ${renderThreeNumberCard(allSummary, 'Lũy kế toàn bộ')}
         </div>
       `;
       container.innerHTML = html;
     }
 
     // ===================== REUSABLE BATCH CARD =====================
-    function toggleBatchDetail(productId) {
-      openBatchDetailMap[productId] = !openBatchDetailMap[productId];
+    function toggleBatchDetail(key) {
+      openBatchDetailMap[key] = !openBatchDetailMap[key];
       if (currentTab === 'products') renderProducts();
       else if (currentTab === 'reports') renderReports();
       safeIcons();
     }
 
-    function renderBatchCard(p, showProductTitle) {
-      const m = getBatchMetrics(p);
-      const isOpen = !!openBatchDetailMap[p.id];
+    function renderBatchCard(p, showProductTitle, monthKey) {
+      const isMonthly = monthKey && monthKey !== 'ALL';
+      const m = isMonthly ? getBatchMetricsForMonth(p, monthKey) : getBatchMetrics(p);
+      const detailKey = isMonthly ? `${p.id}_${monthKey}` : p.id;
+      const isOpen = !!openBatchDetailMap[detailKey];
       const totalTx = m.sales.length + m.giveaways.length + m.damaged.length;
       const age = daysSince(p.date);
-      const isStale = m.stock > 0 && age >= CATEGORIES[getProductCategory(p)].staleDays;
+      const isStale = !isMonthly && m.stock > 0 && age >= CATEGORIES[getProductCategory(p)].staleDays;
 
       let statusBadge = '';
-      if (m.stock <= 0) {
+      if (isMonthly && m.isCarryover) {
+        statusBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">Tồn tháng trước</span>`;
+      } else if (m.stock <= 0) {
         statusBadge = m.businessProfit >= 0
           ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Hết · Lời</span>`
           : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">🔴 Hết · Lỗ</span>`;
       } else if (isStale) {
         statusBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">⏳ Tồn ${age} ngày</span>`;
-      } else {
+      } else if (!isMonthly) {
         statusBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-ios-blue border border-blue-200">Đang bán · Thu ${m.recoverPercent}%</span>`;
+      } else {
+        statusBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-ios-blue border border-blue-200">Còn tồn cuối tháng</span>`;
       }
 
       const profitColor = m.businessProfit >= 0 ? 'text-emerald-600' : 'text-ios-red';
+      const firstColLabel = isMonthly ? (m.isCarryover ? 'Đầu tháng' : 'Nhập') : 'Nhập';
+      const firstColVal = isMonthly ? (m.isCarryover ? m.openingQty : m.importQty) : m.importQty;
+      const lastColLabel = isMonthly ? `Cuối (${escapeHtml(p.unit)})` : `Tồn (${escapeHtml(p.unit)})`;
 
       let detailHtml = '';
       if (isOpen) {
@@ -1480,7 +1598,7 @@
 
         detailHtml = `
           <div class="mt-2 pt-2 border-t border-dashed border-slate-200 space-y-1.5">
-            ${logs.length === 0 ? `<p class="text-[11px] text-slate-400 text-center py-1">Chưa có giao dịch bán / biếu / hỏng cho đợt này</p>` : logs.map(log => {
+            ${logs.length === 0 ? `<p class="text-[11px] text-slate-400 text-center py-1">Không có giao dịch phát sinh ${isMonthly ? 'trong tháng này' : 'cho đợt này'}</p>` : logs.map(log => {
               if (log.type === 'sale') {
                 return `
                   <div class="flex items-center justify-between bg-white rounded-lg px-2.5 py-1.5 border border-slate-100 text-[11px]">
@@ -1536,9 +1654,9 @@
             <div class="min-w-0">
               <div class="flex items-center gap-1.5 flex-wrap">
                 ${showProductTitle ? `<span class="font-black text-slate-900 text-sm">${escapeHtml(p.name)}</span>` : ''}
-                <span class="font-bold text-slate-800 text-xs">${showProductTitle ? '• ' : '➔ '}${escapeHtml(p.batchName || 'Đợt 1')}</span>
+                <span class="font-bold text-slate-800 text-xs">${showProductTitle ? '• ' : '➔ '}${escapeHtml(p.batchName || formatBatchFromDate(p.date))}</span>
                 ${showProductTitle ? renderCatBadge(getProductCategory(p)) : ''}
-                <span class="text-[10px] text-slate-400">${formatDateShort(p.date)}</span>
+                <span class="text-[10px] text-slate-400">Nhập ${formatDateShort(p.date)}</span>
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
@@ -1554,8 +1672,8 @@
 
           <div class="grid grid-cols-5 gap-1 bg-white rounded-xl p-2 border border-slate-100 text-center">
             <div>
-              <span class="block text-[9px] text-slate-400 font-medium">Nhập</span>
-              <span class="text-xs font-bold text-slate-800">${formatNum(m.importQty)}</span>
+              <span class="block text-[9px] text-slate-400 font-medium">${firstColLabel}</span>
+              <span class="text-xs font-bold text-slate-800">${formatNum(firstColVal)}</span>
             </div>
             <div>
               <span class="block text-[9px] text-slate-400 font-medium">Bán</span>
@@ -1570,14 +1688,17 @@
               <span class="text-xs font-bold text-ios-orange">${formatNum(m.dmgQty)}</span>
             </div>
             <div>
-              <span class="block text-[9px] text-slate-400 font-medium">Tồn (${escapeHtml(p.unit)})</span>
+              <span class="block text-[9px] text-slate-400 font-medium">${lastColLabel}</span>
               <span class="text-xs font-black ${m.stock > 0 ? 'text-emerald-600' : 'text-slate-400'}">${formatNum(m.stock)}</span>
             </div>
           </div>
 
           <div class="flex items-end justify-between gap-2 text-[11px] pt-0.5">
             <div class="space-y-0.5 text-slate-600">
-              <p>Vốn: <b class="text-slate-800">${formatMoneyShort(m.importCost)}</b> <span class="text-[10px] text-slate-400">(${formatMoneyShort(m.avgImportPrice)}/${escapeHtml(p.unit)})</span></p>
+              ${isMonthly && m.isCarryover
+                ? `<p>Vốn đầu tháng: <b class="text-slate-800">${formatMoneyShort(m.openingVal)}</b> <span class="text-[10px] text-slate-400">(${formatMoneyShort(m.avgImportPrice)}/${escapeHtml(p.unit)})</span></p>`
+                : `<p>Vốn nhập: <b class="text-slate-800">${formatMoneyShort(m.importCost)}</b> <span class="text-[10px] text-slate-400">(${formatMoneyShort(m.avgImportPrice)}/${escapeHtml(p.unit)})</span></p>`
+              }
               <p>
                 Bán: <b class="text-ios-blue">${formatMoneyShort(m.salesRev)}</b>
                 ${m.soldQty > 0 ? `<span class="text-[10px] text-slate-400">(${formatMoneyShort(m.avgSalePrice)}/${escapeHtml(p.unit)})</span>` : ''}
@@ -1592,24 +1713,24 @@
               ` : ''}
             </div>
             <div class="text-right shrink-0">
-              <span class="block text-[9px] text-slate-400 font-medium">Lãi bán thực</span>
+              <span class="block text-[9px] text-slate-400 font-medium">${isMonthly ? 'Lãi trong tháng' : 'Lãi bán thực'}</span>
               <span class="text-sm font-black ${profitColor}">${formatSignedMoney(m.businessProfit)}</span>
-              <span class="block text-[9px] text-slate-400">Tiền mặt: <b class="${m.cashFlow >= 0 ? 'text-ios-blue' : 'text-amber-600'}">${formatSignedMoney(m.cashFlow)}</b></span>
+              ${!isMonthly ? `<span class="block text-[9px] text-slate-400">Tiền mặt: <b class="${m.cashFlow >= 0 ? 'text-ios-blue' : 'text-amber-600'}">${formatSignedMoney(m.cashFlow)}</b></span>` : ''}
             </div>
           </div>
 
-          ${m.stock > 0 ? `
+          ${!isMonthly && m.stock > 0 ? `
             <div class="w-full bg-slate-200/80 h-1.5 rounded-full overflow-hidden">
               <div class="bg-ios-blue h-full rounded-full transition-all" style="width:${m.recoverPercent}%"></div>
             </div>
           ` : ''}
 
           <div class="flex justify-between items-center pt-0.5">
-            <button onclick="toggleBatchDetail('${escapeHtml(p.id)}')" class="text-[11px] font-semibold text-ios-blue flex items-center gap-1">
+            <button onclick="toggleBatchDetail('${escapeHtml(detailKey)}')" class="text-[11px] font-semibold text-ios-blue flex items-center gap-1">
               <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
-              ${isOpen ? 'Ẩn chi tiết' : `Giao dịch đợt này (${totalTx})`}
+              ${isOpen ? 'Ẩn chi tiết' : `Giao dịch (${totalTx})`}
             </button>
-            ${m.stock > 0 ? `<span class="text-[10px] text-slate-500">Vốn tồn: <b>${formatMoneyShort(m.stockValue)}</b></span>` : ''}
+            ${m.stock > 0 ? `<span class="text-[10px] text-slate-500">${isMonthly ? 'Vốn tồn cuối:' : 'Vốn tồn:'} <b>${formatMoneyShort(m.stockValue)}</b></span>` : ''}
           </div>
           ${detailHtml}
         </div>
@@ -1636,6 +1757,13 @@
       const catEl = document.getElementById('p-category');
       if (nameEl && catEl && nameEl.value.trim().length > 0) catEl.value = inferCategoryFromName(nameEl.value);
     }
+    function onSingleDateChange() {
+      const dateEl = document.getElementById('p-date');
+      const batchEl = document.getElementById('p-batch');
+      if (dateEl && batchEl && !batchEl.dataset.touched) {
+        batchEl.placeholder = formatBatchFromDate(dateEl.value);
+      }
+    }
     function calcProductPrices() {
       const qty = cleanNum(document.getElementById('p-qty').value);
       const goodsCost = cleanNum(document.getElementById('p-total-cost').value);
@@ -1644,8 +1772,8 @@
       const avg = qty > 0 && total > 0 ? total / qty : 0;
       const totEl = document.getElementById('p-grand-cost-preview');
       if (totEl) totEl.innerText = formatMoneyShort(total);
-      document.getElementById('p-avg-cost-preview').innerText = formatMoneyShort(avg);
-      document.getElementById('p-min-price-preview').innerText = formatMoneyShort(avg * 1.5);
+      const avgEl = document.getElementById('p-avg-cost-preview');
+      if (avgEl) avgEl.innerText = formatMoneyShort(avg);
     }
 
     function addTripRow() {
@@ -1748,11 +1876,10 @@
       const valid = res.rows.filter(r => r.name.trim() && r.qty > 0);
       if (valid.length === 0) { alert('Hãy nhập ít nhất 1 mặt hàng có tên và số lượng > 0!'); return; }
       const date = tripDate || getTodayString();
+      const batchName = formatBatchFromDate(date);
 
       valid.forEach((r, idx) => {
         const name = r.name.trim();
-        const cnt = db.products.filter(p => safeStr(p.name).trim().toLowerCase() === name.toLowerCase()).length;
-        const batchName = `Đợt ${cnt + 1}`;
         const productId = 'P_' + Date.now() + '_' + idx;
         db.products.push({
           id: productId,
@@ -1783,7 +1910,7 @@
       tripRows = [{ name: '', category: 'rau_cu', unit: 'kg', qty: '', unitPrice: '' }];
       openDailyImportsMap[date] = true;
       showAddProductForm = false;
-      saveDB(`Đã nhập chuyến ${valid.length} mặt hàng (Tổng ${formatMoneyShort(res.grandTotal)})`);
+      saveDB(`Đã nhập chuyến ${valid.length} mặt hàng (${batchName})`);
       renderProducts();
       safeIcons();
     }
@@ -1894,16 +2021,16 @@
                   </div>
                   <div class="grid grid-cols-3 gap-2">
                     <div>
-                      <label class="block text-[11px] text-slate-500 mb-1">Đợt (tự đánh số)</label>
-                      <input type="text" id="p-batch" placeholder="Đợt 1..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                      <label class="block text-[11px] text-slate-500 mb-1">Ngày nhập</label>
+                      <input type="date" id="p-date" value="${getTodayString()}" onchange="onSingleDateChange()" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-sm">
+                    </div>
+                    <div>
+                      <label class="block text-[11px] text-slate-500 mb-1">Đợt (theo ngày)</label>
+                      <input type="text" id="p-batch" oninput="this.dataset.touched='1'" placeholder="${formatBatchFromDate(getTodayString())}" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
                     </div>
                     <div>
                       <label class="block text-[11px] text-slate-500 mb-1">Đơn vị</label>
                       <input type="text" id="p-unit" value="kg" required placeholder="kg, bó..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
-                    </div>
-                    <div>
-                      <label class="block text-[11px] text-slate-500 mb-1">Ngày nhập</label>
-                      <input type="date" id="p-date" value="${getTodayString()}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-sm">
                     </div>
                   </div>
                   <div class="grid grid-cols-3 gap-2">
@@ -1920,10 +2047,9 @@
                       <input type="number" min="0" id="p-freight" oninput="calcProductPrices()" placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
                     </div>
                   </div>
-                  <div class="bg-blue-50/70 rounded-xl p-2.5 grid grid-cols-3 gap-2 border border-blue-100 text-xs">
+                  <div class="bg-blue-50/70 rounded-xl p-2.5 grid grid-cols-2 gap-2 border border-blue-100 text-xs">
                     <div><span class="text-slate-500 block text-[10px]">Tổng vốn lô:</span><span id="p-grand-cost-preview" class="font-bold text-ios-blue">0đ</span></div>
-                    <div><span class="text-slate-500 block text-[10px]">Giá nhập thực:</span><span id="p-avg-cost-preview" class="font-bold text-slate-800">0đ</span></div>
-                    <div><span class="text-slate-500 block text-[10px]">Gợi ý (+50%):</span><span id="p-min-price-preview" class="font-bold text-ios-green">0đ</span></div>
+                    <div><span class="text-slate-500 block text-[10px]">Giá nhập thực tế:</span><span id="p-avg-cost-preview" class="font-bold text-slate-800">0đ</span></div>
                   </div>
                   <button type="submit" class="w-full bg-ios-blue text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
                     Lưu Lô Hàng Nhập
@@ -1937,7 +2063,7 @@
         <div class="space-y-2.5 mb-4">
           <div class="relative">
             <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-            <input type="text" id="p-search-input" value="${escapeHtml(productSearch)}" oninput="onProductSearch(this.value)" placeholder="Tìm tên sản phẩm hoặc số đợt..." class="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-ios-blue">
+            <input type="text" id="p-search-input" value="${escapeHtml(productSearch)}" oninput="onProductSearch(this.value)" placeholder="Tìm tên sản phẩm hoặc ngày đợt..." class="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-ios-blue">
           </div>
           <div class="flex items-center justify-between gap-2">
             <div class="flex gap-1.5">
@@ -2012,7 +2138,7 @@
                   </button>
                 </div>
                 <div class="space-y-2">
-                  ${sortedBatches.map(p => renderBatchCard(p, false)).join('')}
+                  ${sortedBatches.map(p => renderBatchCard(p, false, 'ALL')).join('')}
                 </div>
               </div>
             `;
@@ -2070,7 +2196,7 @@
                         ${list.map(imp => `
                           <div class="bg-slate-50/70 rounded-xl px-3 py-2 flex justify-between items-center border border-slate-100 text-xs">
                             <div>
-                              <span class="font-bold text-slate-800">${escapeHtml(imp.productName)} (${escapeHtml(imp.batchName || 'Đợt 1')})</span>
+                              <span class="font-bold text-slate-800">${escapeHtml(imp.productName)} (${escapeHtml(imp.batchName || formatBatchFromDate(imp.date))})</span>
                               <span class="text-[11px] text-slate-500 block">SL: <b>${formatNum(imp.qty)} ${escapeHtml(imp.unit)}</b> • ${formatMoneyShort(imp.qty > 0 ? imp.totalCost / imp.qty : 0)}/${escapeHtml(imp.unit)}</span>
                             </div>
                             <div class="flex items-center gap-2">
@@ -2102,19 +2228,15 @@
       e.preventDefault();
       const name = document.getElementById('p-name').value.trim();
       const category = document.getElementById('p-category').value || inferCategoryFromName(name);
-      let batchInput = document.getElementById('p-batch').value.trim();
-      const unit = document.getElementById('p-unit').value.trim();
       const date = document.getElementById('p-date').value;
+      const batchInput = document.getElementById('p-batch').value.trim() || formatBatchFromDate(date);
+      const unit = document.getElementById('p-unit').value.trim();
       const importQty = cleanNum(document.getElementById('p-qty').value);
       const goodsCost = cleanNum(document.getElementById('p-total-cost').value);
       const freight = cleanNum(document.getElementById('p-freight') ? document.getElementById('p-freight').value : 0);
       const totalImportCost = cleanNum(goodsCost + freight);
       if (importQty <= 0) { alert('Số lượng nhập phải lớn hơn 0!'); return; }
 
-      if (!batchInput) {
-        const cnt = db.products.filter(p => safeStr(p.name).trim().toLowerCase() === name.toLowerCase()).length;
-        batchInput = `Đợt ${cnt + 1}`;
-      }
       const productId = 'P_' + Date.now();
       db.products.push({
         id: productId, name, category, batchName: batchInput, unit,
@@ -2133,7 +2255,7 @@
 
     function deleteProduct(id) {
       const p = db.products.find(x => x.id === id);
-      const label = p ? `${p.name} (${p.batchName || 'Đợt 1'})` : 'đợt nhập này';
+      const label = p ? `${p.name} (${p.batchName || formatBatchFromDate(p.date)})` : 'đợt nhập này';
       if (confirm(`Xóa "${label}" sẽ xóa luôn các lịch sử bán, biếu, hỏng thuộc đợt này. Bạn có chắc chắn?`)) {
         db.products = db.products.filter(x => x.id !== id);
         db.imports = db.imports.filter(x => x.productId !== id);
@@ -2160,31 +2282,6 @@
       }
     }
 
-    function getLastSaleUnitPrice(productName) {
-      const target = safeStr(productName).trim().toLowerCase();
-      const matchingProdIds = new Set(db.products.filter(p => safeStr(p.name).trim().toLowerCase() === target).map(p => p.id));
-      const matchingSales = db.sales.filter(s => matchingProdIds.has(s.productId) && cleanNum(s.qty) > 0)
-        .sort((a, b) => safeStr(b.date).localeCompare(safeStr(a.date)));
-      if (matchingSales.length > 0) return Math.round(matchingSales[0].totalRevenue / matchingSales[0].qty);
-      return 0;
-    }
-
-    function applySuggestedSalePrice(mode) {
-      const pId = document.getElementById('s-product-id').value;
-      const prod = db.products.find(p => p.id === pId);
-      if (!prod) { showToast('Chọn sản phẩm trước nhé'); return; }
-      const avgCost = prod.originalStock > 0 ? prod.totalCost / prod.originalStock : 0;
-      let price = 0;
-      if (mode === '30') price = Math.round((avgCost * 1.3) / 500) * 500;
-      else if (mode === '50') price = Math.round((avgCost * 1.5) / 500) * 500;
-      else if (mode === 'last') {
-        price = getLastSaleUnitPrice(prod.name);
-        if (!price) { showToast('Mặt hàng này chưa có giá bán trước đó'); return; }
-      }
-      document.getElementById('s-unit-price').value = price;
-      syncSaleFromUnitPrice();
-    }
-
     function onSelectSaleProduct() {
       const pId = document.getElementById('s-product-id').value;
       const prod = db.products.find(p => p.id === pId);
@@ -2192,10 +2289,6 @@
       if (prod && hint) {
         const avgCost = prod.originalStock > 0 ? prod.totalCost / prod.originalStock : 0;
         hint.innerText = `Giá nhập thực: ${formatMoneyShort(avgCost)}/${prod.unit}`;
-        const lastP = getLastSaleUnitPrice(prod.name);
-        if (lastP > 0 && !document.getElementById('s-unit-price').value) {
-          document.getElementById('s-unit-price').value = lastP;
-        }
       } else if (hint) {
         hint.innerText = '';
       }
@@ -2257,54 +2350,29 @@
       if (!s) return;
       s.paymentStatus = 'paid';
       s.paidAmount = cleanNum(s.totalRevenue);
-      saveDB(`Đã thu đủ ${formatMoneyShort(s.totalRevenue)}!`);
+      s.paidDate = getTodayString();
+      saveDB(`Đã thu đủ ${formatMoneyShort(s.totalRevenue)} (ngày ${formatDateShort(s.paidDate)})!`);
       renderSales();
       safeIcons();
     }
 
     function markCustomerAllPaid(encodedName) {
       const cust = decodeURIComponent(encodedName);
-      if (!confirm(`Xác nhận đã thu đủ toàn bộ công nợ của "${cust}"?`)) return;
+      if (!confirm(`Xác nhận đã thu đủ toàn bộ công nợ của "${cust}" hôm nay?`)) return;
       let total = 0;
+      const today = getTodayString();
       db.sales.forEach(s => {
         const name = safeStr(s.customerName).trim() || 'Khách lẻ chưa ghi tên';
         if (name === cust && getSaleDebt(s) > 0) {
           total += getSaleDebt(s);
           s.paymentStatus = 'paid';
           s.paidAmount = cleanNum(s.totalRevenue);
+          s.paidDate = today;
         }
       });
       saveDB(`Đã thu đủ ${formatMoneyShort(total)} từ ${cust}!`);
       renderSales();
       safeIcons();
-    }
-
-    function copySaleReceipt(saleId) {
-      const s = db.sales.find(x => x.id === saleId);
-      if (!s) return;
-      const p = db.products.find(x => x.id === s.productId);
-      const debt = getSaleDebt(s);
-      const lines = [
-        `🧾 HÓA ĐƠN NGÀY ${formatDateShort(s.date)}`,
-        s.customerName ? `Khách hàng: ${s.customerName}` : '',
-        `• ${p ? p.name : 'Sản phẩm'}: ${formatNum(s.qty)} ${p ? p.unit : ''} × ${formatMoneyShort(s.actualUnitPrice)}`,
-        `Tổng tiền: ${formatMoney(s.totalRevenue)}`,
-        debt > 0 ? `Trạng thái: Chưa thanh toán (Còn nợ ${formatMoney(debt)})` : `Trạng thái: Đã thanh toán ✅`,
-        `Cảm ơn anh/chị đã ủng hộ ạ!`
-      ].filter(Boolean).join('\n');
-      copyToClipboard(lines, 'Đã copy hóa đơn — dán gửi Zalo ngay!');
-    }
-
-    function copyDebtReminder(encodedName) {
-      const cust = decodeURIComponent(encodedName);
-      const items = db.sales.filter(s => db.products.some(p => p.id === s.productId) && (safeStr(s.customerName).trim() || 'Khách lẻ chưa ghi tên') === cust && getSaleDebt(s) > 0);
-      const total = items.reduce((a, s) => a + getSaleDebt(s), 0);
-      const detail = items.map(s => {
-        const p = db.products.find(x => x.id === s.productId);
-        return `- ${formatDateShort(s.date)}: ${p ? p.name : ''} (${formatNum(s.qty)} ${p ? p.unit : ''}) = ${formatMoneyShort(getSaleDebt(s))}`;
-      }).join('\n');
-      const msg = `Chào ${cust}, mình gửi bảng tổng hợp tiền hàng chưa thanh toán ạ:\n${detail}\n👉 Tổng cộng: ${formatMoney(total)}\nCảm ơn anh/chị nhiều ạ!`;
-      copyToClipboard(msg, 'Đã copy tin nhắn nhắc nợ Zalo!');
     }
 
     function renderSales() {
@@ -2337,7 +2405,7 @@
           </div>
         `;
         if (debtSales.length === 0) {
-          html += `<div class="text-center py-10 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Tuyệt vời! Hiện không có khách nào đang nợ tiền hàng 🎉</div>`;
+          html += `<div class="text-center py-10 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Hiện không có khách nào đang nợ tiền hàng 🎉</div>`;
         } else {
           const byCust = {};
           debtSales.forEach(s => {
@@ -2374,14 +2442,9 @@
                     `;
                   }).join('')}
                 </div>
-                <div class="grid grid-cols-2 gap-2 pt-1">
-                  <button onclick="copyDebtReminder('${enc}')" class="bg-blue-50 text-ios-blue border border-blue-200 font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1">
-                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> Nhắc nợ Zalo
-                  </button>
-                  <button onclick="markCustomerAllPaid('${enc}')" class="bg-ios-green text-white font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1 shadow-sm">
-                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Thu đủ hết
-                  </button>
-                </div>
+                <button onclick="markCustomerAllPaid('${enc}')" class="w-full bg-ios-green text-white font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1 shadow-sm">
+                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Xác nhận đã thu đủ hết
+                </button>
               </div>
             `;
           }).join('') + `</div>`;
@@ -2423,17 +2486,12 @@
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Đơn giá bán (VND)</label>
-                <input type="number" min="0" id="s-unit-price" oninput="syncSaleFromUnitPrice()" placeholder="Tự tính..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                <input type="number" min="0" id="s-unit-price" oninput="syncSaleFromUnitPrice()" placeholder="Tự nhập..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
               </div>
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Tổng tiền đơn (VND)</label>
                 <input type="number" min="0" id="s-total-revenue" oninput="syncSaleFromTotal()" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold">
               </div>
-            </div>
-            <div class="flex gap-1.5 flex-wrap">
-              <button type="button" onclick="applySuggestedSalePrice('30')" class="text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg">Giá +30%</button>
-              <button type="button" onclick="applySuggestedSalePrice('50')" class="text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-lg">Giá +50%</button>
-              <button type="button" onclick="applySuggestedSalePrice('last')" class="text-[10px] font-bold bg-blue-50 hover:bg-blue-100 text-ios-blue px-2.5 py-1 rounded-lg">Giá bán gần nhất</button>
             </div>
             <input type="hidden" id="s-payment-status" value="paid">
             <div class="grid grid-cols-2 gap-2">
@@ -2499,12 +2557,14 @@
                   ${grp.items.map(s => {
                     const p = db.products.find(x => x.id === s.productId);
                     const debt = getSaleDebt(s);
+                    const paidLate = debt === 0 && s.paidDate && normalizeDateStr(s.paidDate) !== normalizeDateStr(s.date);
                     return `
                       <div class="bg-slate-50/70 rounded-xl p-2.5 flex justify-between items-center border border-slate-100 gap-2">
                         <div class="min-w-0">
                           <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="font-bold text-slate-800 text-xs">${escapeHtml(p ? p.name : 'Sản phẩm')} (${escapeHtml(p ? p.batchName : '')})</span>
                             ${debt > 0 ? `<span class="text-[9px] font-bold bg-red-50 text-ios-red px-1.5 py-0.5 rounded border border-red-200">Nợ ${formatMoneyShort(debt)}</span>` : ''}
+                            ${paidLate ? `<span class="text-[9px] font-semibold bg-blue-50 text-ios-blue px-1.5 py-0.5 rounded">Thu ${formatDateShort(s.paidDate)}</span>` : ''}
                           </div>
                           <p class="text-[11px] text-slate-500 mt-0.5">
                             ${formatNum(s.qty)} ${escapeHtml(p ? p.unit : '')} × ${formatMoneyShort(s.actualUnitPrice)}
@@ -2517,7 +2577,6 @@
                             <p class="text-[10px] font-semibold ${s.profit >= 0 ? 'text-ios-green' : 'text-ios-red'}">${formatSignedMoney(s.profit)}</p>
                           </div>
                           ${debt > 0 ? `<button onclick="markSalePaid('${escapeHtml(s.id)}')" class="text-emerald-600 bg-emerald-50 p-1 rounded-lg" title="Đã thu tiền"><i data-lucide="check" class="w-3.5 h-3.5"></i></button>` : ''}
-                          <button onclick="copySaleReceipt('${escapeHtml(s.id)}')" class="text-slate-400 hover:text-ios-blue p-1" title="Copy hóa đơn"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
                           <button onclick="openEditSaleModal('${escapeHtml(s.id)}')" class="text-slate-400 hover:text-ios-blue p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                           <button onclick="deleteSale('${escapeHtml(s.id)}')" class="text-slate-300 hover:text-ios-red p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                         </div>
@@ -2557,6 +2616,7 @@
         totalRevenue,
         paymentStatus,
         paidAmount: paymentStatus === 'debt' ? 0 : totalRevenue,
+        paidDate: paymentStatus === 'debt' ? '' : date,
         customerName
       });
       saveDB(`Đã ghi đơn ${formatNum(qty)} ${prod.unit} ${prod.name}`);
@@ -2645,7 +2705,7 @@
         if (valid.length === 0) {
           html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Chưa có lịch sử biếu tặng nào</div>`;
         } else {
-          [...valid].reverse().forEach(g => {
+          [...valid].sort((a, b) => safeStr(b.date).localeCompare(safeStr(a.date))).forEach(g => {
             const p = db.products.find(x => x.id === g.productId);
             html += `
               <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex justify-between items-center gap-2">
@@ -2673,7 +2733,7 @@
             <h2 class="text-sm font-bold mb-1 flex items-center text-slate-800">
               <i data-lucide="alert-triangle" class="w-4 h-4 mr-2 text-ios-orange"></i> Ghi nhận Hư hỏng / Hao hụt
             </h2>
-            <p class="text-[11px] text-slate-400 mb-3">Tự trừ tồn kho & trừ thẳng giá vốn thiệt hại vào <b>Lãi kinh doanh thực</b>.</p>
+            <p class="text-[11px] text-slate-400 mb-3">Tự trừ tồn kho & trừ thẳng giá vốn thiệt hại vào <b>Lãi kinh doanh thực</b> của tháng đó.</p>
             <form onsubmit="handleAddDamaged(event)" class="space-y-2.5">
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Chọn sản phẩm & đợt nhập</label>
@@ -2697,7 +2757,7 @@
               </div>
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Nguyên nhân / Ghi chú</label>
-                <input type="text" id="d-note" placeholder="VD: Dập nát vận chuyển, héo..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                <input type="text" id="d-note" placeholder="VD: Dập nát vận chuyển, héo, chốt kiểm kê cuối tháng..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
               </div>
               <button type="submit" class="w-full bg-ios-orange text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
                 Xác Nhận Hư Hỏng
@@ -2711,7 +2771,7 @@
         if (valid.length === 0) {
           html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Chưa có ghi nhận hư hỏng nào</div>`;
         } else {
-          [...valid].reverse().forEach(d => {
+          [...valid].sort((a, b) => safeStr(b.date).localeCompare(safeStr(a.date))).forEach(d => {
             const p = db.products.find(x => x.id === d.productId);
             html += `
               <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex justify-between items-center gap-2">
@@ -2759,7 +2819,7 @@
               </div>
               <div>
                 <label class="block text-[11px] text-slate-500 mb-1">Ghi chú chi tiết</label>
-                <input type="text" id="ex-note" placeholder="VD: Mua 2kg túi bóng, ship cho chị Hoa..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                <input type="text" id="ex-note" placeholder="VD: Mua 2kg túi bóng, ship cho khách..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm">
               </div>
               <button type="submit" class="w-full bg-ios-purple text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm active:opacity-90">
                 Lưu Khoản Chi Phí
@@ -2805,7 +2865,7 @@
       if (qty <= 0) { alert('Số lượng biếu phải lớn hơn 0!'); return; }
       if (qty > cleanNum(prod.currentStock) && !confirm('Số lượng biếu vượt quá tồn kho. Tiếp tục?')) return;
 
-      db.giveaways.push({ id: 'G_' + Date.now(), date, productId, qty, note, giftValue: '' });
+      db.giveaways.push({ id: 'G_' + Date.now(), date, productId, qty, note });
       saveDB(`Đã ghi biếu ${formatNum(qty)} ${prod.unit} ${prod.name}`);
       renderOps();
       safeIcons();
@@ -2866,7 +2926,7 @@
       }
     }
 
-    // ===================== 5. REPORTS TAB =====================
+    // ===================== 5. REPORTS TAB (TÁCH RIÊNG CHUẨN TỪNG THÁNG) =====================
     function setReportMode(mode) { reportMode = mode; renderReports(); safeIcons(); }
     function changeReportMonth(val) { selectedReportMonth = val; renderReports(); safeIcons(); }
     function setReportFilterCat(cat) { reportFilterCat = cat; renderReports(); safeIcons(); }
@@ -2875,39 +2935,35 @@
 
     function renderReports(keepSearchFocus) {
       const container = document.getElementById('app-content');
+      const sortedMonths = getAvailableMonths();
 
-      const monthsSet = new Set();
-      db.imports.forEach(i => { const d = normalizeDateStr(i.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
-      db.sales.forEach(s => { const d = normalizeDateStr(s.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
-      db.expenses.forEach(e => { const d = normalizeDateStr(e.date); if (d.length >= 7) monthsSet.add(d.substring(0, 7)); });
-      const sortedMonths = Array.from(monthsSet).sort().reverse();
+      if (selectedReportMonth !== 'ALL' && !sortedMonths.includes(selectedReportMonth)) {
+        selectedReportMonth = sortedMonths.length > 0 ? sortedMonths[0] : 'ALL';
+      }
 
       const monthOptionsHtml = `
-        <option value="ALL" ${selectedReportMonth === 'ALL' ? 'selected' : ''}>Tất cả thời gian</option>
-        ${sortedMonths.map(m => {
-          const parts = m.split('-');
-          return `<option value="${m}" ${selectedReportMonth === m ? 'selected' : ''}>Tháng ${parts[1]}/${parts[0]}</option>`;
-        }).join('')}
+        ${sortedMonths.map(m => `<option value="${m}" ${selectedReportMonth === m ? 'selected' : ''}>${formatMonthLabel(m)}</option>`).join('')}
+        <option value="ALL" ${selectedReportMonth === 'ALL' ? 'selected' : ''}>Tất cả thời gian (Lũy kế)</option>
       `;
 
-      const periodLabel = selectedReportMonth === 'ALL'
-        ? 'Tất cả thời gian'
-        : `Tháng ${selectedReportMonth.split('-')[1]}/${selectedReportMonth.split('-')[0]}`;
+      const periodLabel = formatMonthLabel(selectedReportMonth);
 
       let html = `
-        <div class="bg-slate-200/80 p-1 rounded-2xl grid grid-cols-3 gap-1 mb-3">
-          <button onclick="setReportMode('summary')" class="py-2 rounded-xl text-[11px] font-bold transition-all ${reportMode === 'summary' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">📊 Tổng hợp</button>
-          <button onclick="setReportMode('batches')" class="py-2 rounded-xl text-[11px] font-bold transition-all ${reportMode === 'batches' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">📦 Từng đợt</button>
-          <button onclick="setReportMode('analytics')" class="py-2 rounded-xl text-[11px] font-bold transition-all ${reportMode === 'analytics' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">🏆 Top & Excel</button>
+        <div class="bg-slate-200/80 p-1 rounded-2xl grid grid-cols-2 gap-1 mb-3">
+          <button onclick="setReportMode('summary')" class="py-2 rounded-xl text-xs font-bold transition-all ${reportMode === 'summary' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">📊 Tổng hợp tháng</button>
+          <button onclick="setReportMode('batches')" class="py-2 rounded-xl text-xs font-bold transition-all ${reportMode === 'batches' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">📦 Chi tiết từng lô</button>
         </div>
 
         <div class="bg-white rounded-2xl p-3 shadow-sm mb-3.5 border border-slate-100 flex items-center justify-between gap-2">
-          <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-            <i data-lucide="calendar" class="w-4 h-4 text-ios-blue"></i> Kỳ xem báo cáo:
-          </span>
-          <select onchange="changeReportMonth(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800">
-            ${monthOptionsHtml}
-          </select>
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <i data-lucide="calendar" class="w-4 h-4 text-ios-blue shrink-0"></i>
+            <select onchange="changeReportMonth(this.value)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800">
+              ${monthOptionsHtml}
+            </select>
+          </div>
+          <button onclick="exportCsvReport('${escapeHtml(selectedReportMonth)}')" class="bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold px-2.5 py-1.5 rounded-xl text-[11px] flex items-center gap-1 shrink-0 active:bg-emerald-100">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Excel
+          </button>
         </div>
       `;
 
@@ -2933,11 +2989,13 @@
                     <p class="text-base font-black leading-tight ${isPos ? 'text-emerald-600' : 'text-ios-red'}">${formatSignedMoney(b.businessProfit)}</p>
                   </div>
                   <div class="bg-slate-50 rounded-xl p-2 space-y-0.5 text-[10px] text-slate-600">
+                    ${!summary.isAll ? `<div class="flex justify-between"><span>Tồn đầu:</span><b class="text-slate-700">${formatMoneyShort(b.openingStockValue)}</b></div>` : ''}
+                    <div class="flex justify-between"><span>Nhập:</span><b class="text-slate-800">${formatMoneyShort(b.importCost)}</b></div>
                     <div class="flex justify-between"><span>Tiền bán:</span><b class="text-ios-blue">${formatMoneyShort(b.salesRev)}</b></div>
                     <div class="flex justify-between"><span>Vốn bán:</span><b class="text-slate-800">${formatMoneyShort(b.soldCost)}</b></div>
                     <div class="flex justify-between"><span>Hỏng:</span><b class="text-ios-orange">${formatMoneyShort(b.dmgCost)}</b></div>
-                    <div class="flex justify-between pt-1 border-t border-slate-200/70"><span>Biếu (vốn):</span><b class="text-ios-pink">${formatMoneyShort(b.giveCost)}</b></div>
-                    <div class="flex justify-between"><span>Vốn tồn:</span><b class="text-slate-800">${formatMoneyShort(b.stockValue)}</b></div>
+                    <div class="flex justify-between"><span>Biếu (vốn):</span><b class="text-ios-pink">${formatMoneyShort(b.giveCost)}</b></div>
+                    <div class="flex justify-between pt-1 border-t border-slate-200/70"><span>${summary.isAll ? 'Vốn tồn:' : 'Tồn cuối:'}</span><b class="text-slate-900">${formatMoneyShort(b.stockValue)}</b></div>
                   </div>
                 </div>
               `;
@@ -2945,47 +3003,49 @@
           </div>
         `;
 
-        if (sortedMonths.length > 0) {
-          const monthTrend = sortedMonths.slice(0, 6).reverse().map(m => {
-            const s = computeFinancialSummary(m).stats.total;
-            return { m, label: `T${m.split('-')[1]}`, rev: s.salesRev, profit: s.businessProfit, cash: s.cashFlow };
-          });
-          const maxVal = Math.max(...monthTrend.map(x => Math.max(x.rev, Math.abs(x.profit))), 1);
+        if (sortedMonths.length >= 2) {
           html += `
-            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
-              <h3 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                <i data-lucide="bar-chart-2" class="w-4 h-4 text-ios-blue"></i> So sánh Lãi thực theo tháng
-              </h3>
-              <div class="space-y-2.5">
-                ${monthTrend.map(x => {
-                  const revPct = Math.min(100, Math.round((x.rev / maxVal) * 100));
-                  const profPct = Math.min(100, Math.round((Math.abs(x.profit) / maxVal) * 100));
-                  return `
-                    <div class="space-y-1 text-[11px]">
-                      <div class="flex justify-between items-center">
-                        <span class="font-bold text-slate-700">${x.label}/${x.m.split('-')[0].slice(2)}</span>
-                        <span>Bán: <b>${formatMoneyShort(x.rev)}</b> • Lãi: <b class="${x.profit >= 0 ? 'text-emerald-600' : 'text-ios-red'}">${formatSignedMoney(x.profit)}</b></span>
-                      </div>
-                      <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                        <div class="bg-blue-400 h-full rounded-full" style="width:${revPct}%"></div>
-                      </div>
-                      <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                        <div class="${x.profit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'} h-full rounded-full" style="width:${profPct}%"></div>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 space-y-2">
+              <h3 class="text-xs font-extrabold text-slate-800">Bảng tổng hợp các tháng</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-[11px] text-left">
+                  <thead>
+                    <tr class="text-slate-400 border-b border-slate-100">
+                      <th class="py-1.5 font-bold">Tháng</th>
+                      <th class="py-1.5 font-bold text-right">Bán hàng</th>
+                      <th class="py-1.5 font-bold text-right">Hỏng+Chi</th>
+                      <th class="py-1.5 font-bold text-right">Lãi thực</th>
+                      <th class="py-1.5 font-bold text-right">Tồn cuối</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${sortedMonths.map(m => {
+                      const s = computeFinancialSummary(m).stats.total;
+                      const isSel = selectedReportMonth === m;
+                      return `
+                        <tr onclick="changeReportMonth('${m}')" class="cursor-pointer ${isSel ? 'bg-blue-50/70 font-bold' : 'hover:bg-slate-50'}">
+                          <td class="py-2 text-slate-800">${m.split('-')[1]}/${m.split('-')[0].slice(2)}</td>
+                          <td class="py-2 text-right text-slate-700">${formatMoneyShort(s.salesRev)}</td>
+                          <td class="py-2 text-right text-ios-orange">${formatMoneyShort(s.dmgCost + s.expenseCost)}</td>
+                          <td class="py-2 text-right font-bold ${s.businessProfit >= 0 ? 'text-emerald-600' : 'text-ios-red'}">${formatSignedMoney(s.businessProfit)}</td>
+                          <td class="py-2 text-right text-slate-600">${formatMoneyShort(s.stockValue)}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
               </div>
             </div>
           `;
         }
         html += `</div>`;
-      } else if (reportMode === 'batches') {
+      } else {
+        const isMonthly = selectedReportMonth !== 'ALL';
         const q = reportSearch.trim().toLowerCase();
         const batches = db.products.filter(p => {
-          if (selectedReportMonth !== 'ALL' && !normalizeDateStr(p.date).startsWith(selectedReportMonth)) return false;
+          const m = isMonthly ? getBatchMetricsForMonth(p, selectedReportMonth) : getBatchMetrics(p);
+          if (!m.relevantToMonth) return false;
           if (reportFilterCat !== 'all' && getProductCategory(p) !== reportFilterCat) return false;
-          const m = getBatchMetrics(p);
           if (reportFilterStatus === 'active' && m.stock <= 0) return false;
           if (reportFilterStatus === 'done' && m.stock > 0) return false;
           if (q && !safeStr(p.name).toLowerCase().includes(q) && !safeStr(p.batchName).toLowerCase().includes(q)) return false;
@@ -2996,7 +3056,7 @@
           <div class="space-y-2 mb-3">
             <div class="relative">
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-              <input type="text" id="r-search-input" value="${escapeHtml(reportSearch)}" oninput="onReportSearch(this.value)" placeholder="Tìm tên mặt hàng, số đợt..." class="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs">
+              <input type="text" id="r-search-input" value="${escapeHtml(reportSearch)}" oninput="onReportSearch(this.value)" placeholder="Tìm tên mặt hàng, ngày đợt..." class="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs">
             </div>
             <div class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
               <div class="flex gap-1">
@@ -3005,8 +3065,8 @@
                 <button onclick="setReportFilterCat('rau_cu')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap ${reportFilterCat === 'rau_cu' ? CATEGORIES.rau_cu.activeBtn : 'bg-white text-emerald-700 border-emerald-200'}">🥬 Rau củ</button>
               </div>
               <div class="flex gap-1">
-                <button onclick="setReportFilterStatus('all')" class="px-2 py-1.5 rounded-xl text-[10px] font-bold border whitespace-nowrap ${reportFilterStatus === 'all' ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}">Mọi đợt</button>
-                <button onclick="setReportFilterStatus('active')" class="px-2 py-1.5 rounded-xl text-[10px] font-bold border whitespace-nowrap ${reportFilterStatus === 'active' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-500 border-slate-200'}">Đang bán</button>
+                <button onclick="setReportFilterStatus('all')" class="px-2 py-1.5 rounded-xl text-[10px] font-bold border whitespace-nowrap ${reportFilterStatus === 'all' ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}">Mọi lô</button>
+                <button onclick="setReportFilterStatus('active')" class="px-2 py-1.5 rounded-xl text-[10px] font-bold border whitespace-nowrap ${reportFilterStatus === 'active' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-500 border-slate-200'}">Còn tồn</button>
                 <button onclick="setReportFilterStatus('done')" class="px-2 py-1.5 rounded-xl text-[10px] font-bold border whitespace-nowrap ${reportFilterStatus === 'done' ? 'bg-slate-600 text-white border-slate-600' : 'bg-white text-slate-500 border-slate-200'}">Đã hết</button>
               </div>
             </div>
@@ -3015,7 +3075,7 @@
         `;
 
         if (batches.length === 0) {
-          html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Không có đợt nhập nào phù hợp</div>`;
+          html += `<div class="text-center py-8 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 text-xs">Không có lô hàng nào phát sinh trong ${escapeHtml(periodLabel)}</div>`;
         } else {
           const catsToShow = reportFilterCat === 'all' ? CATEGORY_ORDER : [reportFilterCat];
           catsToShow.forEach(ck => {
@@ -3026,92 +3086,16 @@
               <div class="space-y-2">
                 <div class="flex justify-between items-center px-3 py-1.5 rounded-xl border text-xs font-black ${ci.header}">
                   <span>${ci.emoji} ${ci.label}</span>
-                  <span>${list.length} đợt nhập</span>
+                  <span>${list.length} lô hàng</span>
                 </div>
                 <div class="space-y-2.5">
-                  ${list.map(p => `<div class="bg-white rounded-2xl p-2 shadow-sm border border-slate-100">${renderBatchCard(p, true)}</div>`).join('')}
+                  ${list.map(p => `<div class="bg-white rounded-2xl p-2 shadow-sm border border-slate-100">${renderBatchCard(p, true, selectedReportMonth)}</div>`).join('')}
                 </div>
               </div>
             `;
           });
         }
         html += `</div>`;
-      } else {
-        const byName = {};
-        db.products.forEach(p => {
-          if (selectedReportMonth !== 'ALL' && !normalizeDateStr(p.date).startsWith(selectedReportMonth)) return;
-          const m = getBatchMetrics(p);
-          const key = safeStr(p.name).trim();
-          if (!byName[key]) byName[key] = { name: key, rev: 0, profit: 0, dmgCost: 0, giveCost: 0 };
-          byName[key].rev += m.salesRev;
-          byName[key].profit += m.businessProfit;
-          byName[key].dmgCost += m.dmgCost;
-          byName[key].giveCost += m.giveCost;
-        });
-        const topProfit = Object.values(byName).sort((a, b) => b.profit - a.profit).slice(0, 6);
-        const topDmg = Object.values(byName).filter(x => x.dmgCost > 0).sort((a, b) => b.dmgCost - a.dmgCost).slice(0, 5);
-
-        const custMap = {};
-        db.sales.forEach(s => {
-          if (selectedReportMonth !== 'ALL' && !normalizeDateStr(s.date).startsWith(selectedReportMonth)) return;
-          const c = safeStr(s.customerName).trim();
-          if (!c) return;
-          if (!custMap[c]) custMap[c] = { name: c, total: 0, count: 0 };
-          custMap[c].total += cleanNum(s.totalRevenue);
-          custMap[c].count += 1;
-        });
-        const topCust = Object.values(custMap).sort((a, b) => b.total - a.total).slice(0, 5);
-
-        html += `
-          <div class="space-y-4">
-            <button onclick="exportCsvReport()" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-2xl text-xs shadow-sm flex items-center justify-center gap-2 active:opacity-90">
-              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Tải file Excel báo cáo chi tiết (.CSV)
-            </button>
-
-            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
-              <h3 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                <i data-lucide="award" class="w-4 h-4 text-emerald-600"></i> Top mặt hàng Lãi bán hàng cao nhất
-              </h3>
-              ${topProfit.length === 0 ? `<p class="text-xs text-slate-400">Chưa có dữ liệu</p>` : topProfit.map((x, i) => `
-                <div class="flex justify-between items-center text-xs bg-slate-50 rounded-xl px-3 py-2">
-                  <span class="font-bold text-slate-800">${i + 1}. ${escapeHtml(x.name)}</span>
-                  <div class="text-right">
-                    <span class="font-black ${x.profit >= 0 ? 'text-emerald-600' : 'text-ios-red'}">${formatSignedMoney(x.profit)}</span>
-                    <span class="text-[10px] text-slate-400 block">Bán ${formatMoneyShort(x.rev)}</span>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-
-            ${topDmg.length > 0 ? `
-              <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
-                <h3 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                  <i data-lucide="flame" class="w-4 h-4 text-ios-orange"></i> Mặt hàng hao hụt / hư hỏng nhiều nhất
-                </h3>
-                ${topDmg.map((x, i) => `
-                  <div class="flex justify-between items-center text-xs bg-orange-50/60 rounded-xl px-3 py-2">
-                    <span class="font-bold text-slate-800">${i + 1}. ${escapeHtml(x.name)}</span>
-                    <span class="font-black text-ios-orange">−${formatMoneyShort(x.dmgCost)}</span>
-                  </div>
-                `).join('')}
-              </div>
-            ` : ''}
-
-            ${topCust.length > 0 ? `
-              <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
-                <h3 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                  <i data-lucide="users" class="w-4 h-4 text-ios-blue"></i> Top khách hàng mua nhiều nhất
-                </h3>
-                ${topCust.map((x, i) => `
-                  <div class="flex justify-between items-center text-xs bg-blue-50/50 rounded-xl px-3 py-2">
-                    <span class="font-bold text-slate-800">${i + 1}. ${escapeHtml(x.name)} <span class="text-slate-400 font-normal">(${x.count} đơn)</span></span>
-                    <span class="font-black text-ios-blue">${formatMoneyShort(x.total)}</span>
-                  </div>
-                `).join('')}
-              </div>
-            ` : ''}
-          </div>
-        `;
       }
 
       container.innerHTML = html;
